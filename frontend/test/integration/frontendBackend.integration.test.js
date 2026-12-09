@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 
-const LIVE_BASE_URL = process.env.SEARCHFORGE_API_BASE_URL || 'http://localhost';
+const LIVE_BASE_URL = process.env.SEARCHFORGE_API_BASE_URL || 'http://localhost:8080';
 process.env.VITE_API_BASE_URL = LIVE_BASE_URL;
 
 const { default: apiClient, ApiError } = await import('../../src/services/api/apiClient.js');

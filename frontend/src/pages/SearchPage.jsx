@@ -23,7 +23,8 @@ export default function SearchPage() {
   // Normalize legacy 'ranked' alias to 'lexical'
   const mode = rawMode === 'ranked' ? 'lexical' : rawMode;
   const filter = searchParams.get('filter') || '';
-  const limit = parseInt(searchParams.get('limit') || '10', 10);
+  const parsedLimit = parseInt(searchParams.get('limit') || '10', 10);
+  const limit = Number.isInteger(parsedLimit) && parsedLimit >= 1 && parsedLimit <= 100 ? parsedLimit : 10;
 
   // Backend response state
   const [searchData, setSearchData] = useState({

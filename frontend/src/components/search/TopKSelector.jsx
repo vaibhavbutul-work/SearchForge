@@ -25,7 +25,7 @@ export default function TopKSelector({ limit = 10, onLimitChange }) {
       >
         {LIMIT_OPTIONS.map((val) => (
           <option key={val} value={val}>
-            {val} per page
+            Top {val}
           </option>
         ))}
       </select>
