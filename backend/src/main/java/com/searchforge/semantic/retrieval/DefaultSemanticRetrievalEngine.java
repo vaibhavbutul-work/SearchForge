@@ -32,11 +32,19 @@ public class DefaultSemanticRetrievalEngine implements SemanticRetrievalEngine {
     private final VectorSimilarityEngine vectorSimilarityEngine;
     private final CrawledDocumentRepository crawledDocumentRepository;
     private final com.searchforge.semantic.embedding.QueryEmbeddingCache queryEmbeddingCache;
+    private final double minSimilarity;
 
     public DefaultSemanticRetrievalEngine(EmbeddingModel embeddingModel,
                                          VectorSimilarityEngine vectorSimilarityEngine,
                                          CrawledDocumentRepository crawledDocumentRepository) {
-        this(embeddingModel, vectorSimilarityEngine, crawledDocumentRepository, null);
+        this(embeddingModel, vectorSimilarityEngine, crawledDocumentRepository, null, 0.0);
+    }
+
+    public DefaultSemanticRetrievalEngine(EmbeddingModel embeddingModel,
+                                         VectorSimilarityEngine vectorSimilarityEngine,
+                                         CrawledDocumentRepository crawledDocumentRepository,
+                                         com.searchforge.semantic.embedding.QueryEmbeddingCache queryEmbeddingCache) {
+        this(embeddingModel, vectorSimilarityEngine, crawledDocumentRepository, queryEmbeddingCache, 0.0);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -44,11 +52,14 @@ public class DefaultSemanticRetrievalEngine implements SemanticRetrievalEngine {
                                          VectorSimilarityEngine vectorSimilarityEngine,
                                          CrawledDocumentRepository crawledDocumentRepository,
                                          @org.springframework.beans.factory.annotation.Autowired(required = false)
-                                         com.searchforge.semantic.embedding.QueryEmbeddingCache queryEmbeddingCache) {
+                                         com.searchforge.semantic.embedding.QueryEmbeddingCache queryEmbeddingCache,
+                                         @org.springframework.beans.factory.annotation.Value("${semantic.retrieval.min-similarity:0.15}")
+                                         double minSimilarity) {
         this.embeddingModel = Objects.requireNonNull(embeddingModel, "EmbeddingModel cannot be null");
         this.vectorSimilarityEngine = Objects.requireNonNull(vectorSimilarityEngine, "VectorSimilarityEngine cannot be null");
         this.crawledDocumentRepository = Objects.requireNonNull(crawledDocumentRepository, "CrawledDocumentRepository cannot be null");
         this.queryEmbeddingCache = queryEmbeddingCache;
+        this.minSimilarity = Math.max(0.0, minSimilarity);
     }
 
     @Override
@@ -77,12 +88,22 @@ public class DefaultSemanticRetrievalEngine implements SemanticRetrievalEngine {
 
         // 2. Perform exact Top-K vector similarity search
         VectorSimilarityEngine.VectorSearchPage vectorPage = vectorSimilarityEngine.searchWithTotal(queryVector, resolvedLimit);
-        List<VectorSearchResult> vectorHits = vectorPage != null
+        List<VectorSearchResult> rawVectorHits = vectorPage != null
                 ? vectorPage.results()
                 : vectorSimilarityEngine.search(queryVector, resolvedLimit);
-        int totalHits = vectorPage != null
-                ? Math.max(vectorPage.totalMatches(), vectorHits.size())
-                : vectorHits.size();
+        List<VectorSearchResult> vectorHits = rawVectorHits;
+        if (minSimilarity > 0.0) {
+            vectorHits = new ArrayList<>();
+            int rank = 1;
+            for (VectorSearchResult hit : rawVectorHits) {
+                if (hit.similarityScore() >= minSimilarity) {
+                    vectorHits.add(hit.withRank(rank++));
+                }
+            }
+        }
+        int totalHits = (minSimilarity > 0.0 || vectorPage == null)
+                ? vectorHits.size()
+                : Math.max(vectorPage.totalMatches(), vectorHits.size());
         if (vectorHits.isEmpty()) {
             long elapsed = System.currentTimeMillis() - startTime;
             return new SemanticSearchResponse(query, "semantic", totalHits, 0, elapsed, List.of());
