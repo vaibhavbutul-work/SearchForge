@@ -87,14 +87,19 @@ public class DefaultRankedBooleanQueryEngine implements RankedBooleanQueryEngine
 
     @Override
     public List<RankedSearchResult> searchRankedBoolean(String booleanQuery, int limit) {
+        return searchRankedBooleanPage(booleanQuery, limit).results();
+    }
+
+    @Override
+    public RankedRetrievalEngine.SearchResultPage searchRankedBooleanPage(String booleanQuery, int limit) {
         if (booleanQuery == null || booleanQuery.isBlank() || limit <= 0) {
-            return List.of();
+            return new RankedRetrievalEngine.SearchResultPage(List.of(), 0);
         }
 
         // 1. Parse Boolean Query into AST
         Optional<QueryNode> astOpt = booleanQueryParser.parse(booleanQuery);
         if (astOpt.isEmpty()) {
-            return List.of();
+            return new RankedRetrievalEngine.SearchResultPage(List.of(), 0);
         }
         QueryNode ast = astOpt.get();
 
@@ -107,7 +112,7 @@ public class DefaultRankedBooleanQueryEngine implements RankedBooleanQueryEngine
                     .toList();
         }
         if (candidateDocIds.isEmpty()) {
-            return List.of();
+            return new RankedRetrievalEngine.SearchResultPage(List.of(), 0);
         }
 
         // 3. Extract Positive Scoring Terms and Quoted Phrases
@@ -117,13 +122,16 @@ public class DefaultRankedBooleanQueryEngine implements RankedBooleanQueryEngine
 
         long totalDocuments = invertedIndex.getTotalDocuments();
         if (totalDocuments <= 0) {
-            return List.of();
+            return new RankedRetrievalEngine.SearchResultPage(List.of(), 0);
         }
         double avgDocLength = invertedIndex.getAverageDocumentLength();
 
         // If no positive terms exist (e.g. pure negation "NOT legacy"), return candidates with baseline score
         if (positiveTerms.isEmpty()) {
-            return packageBaselineResults(candidateDocIds, limit);
+            return new RankedRetrievalEngine.SearchResultPage(
+                    packageBaselineResults(candidateDocIds, limit),
+                    candidateDocIds.size()
+            );
         }
 
         // 4. Extract Collection Statistics for Positive Terms
@@ -198,13 +206,15 @@ public class DefaultRankedBooleanQueryEngine implements RankedBooleanQueryEngine
 
         // 9. Package Top-K Results
         List<RankedSearchResult> results = new ArrayList<>();
+        int totalHits = 0;
         int rank = 1;
         for (ScoredDocument doc : finalScoredDocs) {
             if (doc.score() <= 0.0) {
                 continue;
             }
+            totalHits++;
             if (results.size() >= limit) {
-                break;
+                continue;
             }
 
             List<String> matchedTerms = doc.termScores().keySet().stream()
@@ -220,37 +230,42 @@ public class DefaultRankedBooleanQueryEngine implements RankedBooleanQueryEngine
             ));
         }
 
-        return Collections.unmodifiableList(results);
+        return new RankedRetrievalEngine.SearchResultPage(Collections.unmodifiableList(results), totalHits);
     }
 
     @Override
     public List<RankedSearchResult> searchFiltered(String freeTextQuery, String booleanFilter, int limit) {
+        return searchFilteredPage(freeTextQuery, booleanFilter, limit).results();
+    }
+
+    @Override
+    public RankedRetrievalEngine.SearchResultPage searchFilteredPage(String freeTextQuery, String booleanFilter, int limit) {
         if (freeTextQuery == null || freeTextQuery.isBlank() || limit <= 0) {
-            return List.of();
+            return new RankedRetrievalEngine.SearchResultPage(List.of(), 0);
         }
 
         // If no filter is provided, fall back to pure ranked search logic
         if (booleanFilter == null || booleanFilter.isBlank()) {
-            return searchRankedBoolean(freeTextQuery, limit);
+            return searchRankedBooleanPage(freeTextQuery, limit);
         }
 
         // 1. Evaluate Boolean Filter to get allowed candidate document universe
         Optional<QueryNode> filterAstOpt = booleanQueryParser.parse(booleanFilter);
         if (filterAstOpt.isEmpty()) {
-            return searchRankedBoolean(freeTextQuery, limit);
+            return searchRankedBooleanPage(freeTextQuery, limit);
         }
         QueryNode filterAst = filterAstOpt.get();
         BooleanSearchResult filterResult = booleanRetrievalEngine.search(filterAst);
         Set<Long> allowedDocIds = new HashSet<>(filterResult.documentIds());
 
         if (allowedDocIds.isEmpty()) {
-            return List.of();
+            return new RankedRetrievalEngine.SearchResultPage(List.of(), 0);
         }
 
         // 2. Tokenize free-text query
         List<ProcessedToken> tokens = tokenizer.tokenize(freeTextQuery);
         if (tokens.isEmpty()) {
-            return List.of();
+            return new RankedRetrievalEngine.SearchResultPage(List.of(), 0);
         }
 
         List<String> queryTerms = tokens.stream().map(ProcessedToken::term).toList();
@@ -258,7 +273,7 @@ public class DefaultRankedBooleanQueryEngine implements RankedBooleanQueryEngine
 
         long totalDocuments = invertedIndex.getTotalDocuments();
         if (totalDocuments <= 0) {
-            return List.of();
+            return new RankedRetrievalEngine.SearchResultPage(List.of(), 0);
         }
         double avgDocLength = invertedIndex.getAverageDocumentLength();
 
@@ -286,7 +301,7 @@ public class DefaultRankedBooleanQueryEngine implements RankedBooleanQueryEngine
         }
 
         if (candidateTermFrequencies.isEmpty()) {
-            return List.of();
+            return new RankedRetrievalEngine.SearchResultPage(List.of(), 0);
         }
 
         List<DocumentStats> candidateStats = new ArrayList<>(candidateTermFrequencies.size());
@@ -300,13 +315,15 @@ public class DefaultRankedBooleanQueryEngine implements RankedBooleanQueryEngine
         List<ScoredDocument> scoredDocs = bm25Scorer.scoreDocuments(candidateStats, queryTerms, collectionStats);
 
         List<RankedSearchResult> results = new ArrayList<>();
+        int totalHits = 0;
         int rank = 1;
         for (ScoredDocument doc : scoredDocs) {
             if (doc.score() <= 0.0) {
                 continue;
             }
+            totalHits++;
             if (results.size() >= limit) {
-                break;
+                continue;
             }
             List<String> matchedTerms = doc.termScores().keySet().stream().sorted().toList();
             results.add(new RankedSearchResult(
@@ -318,7 +335,7 @@ public class DefaultRankedBooleanQueryEngine implements RankedBooleanQueryEngine
             ));
         }
 
-        return Collections.unmodifiableList(results);
+        return new RankedRetrievalEngine.SearchResultPage(Collections.unmodifiableList(results), totalHits);
     }
 
     private List<RankedSearchResult> packageBaselineResults(List<Long> docIds, int limit) {

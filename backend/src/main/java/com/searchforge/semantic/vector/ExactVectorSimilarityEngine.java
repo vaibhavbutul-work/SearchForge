@@ -33,6 +33,11 @@ public class ExactVectorSimilarityEngine implements VectorSimilarityEngine {
 
     @Override
     public List<VectorSearchResult> search(float[] queryVector, int topK) {
+        return searchWithTotal(queryVector, topK).results();
+    }
+
+    @Override
+    public VectorSearchPage searchWithTotal(float[] queryVector, int topK) {
         if (queryVector == null) {
             throw new IllegalArgumentException("Query vector cannot be null");
         }
@@ -46,7 +51,7 @@ public class ExactVectorSimilarityEngine implements VectorSimilarityEngine {
         }
 
         if (storage.size() == 0) {
-            return Collections.emptyList();
+            return new VectorSearchPage(Collections.emptyList(), 0);
         }
 
         // Pre-normalize query vector for fast dot product
@@ -59,11 +64,13 @@ public class ExactVectorSimilarityEngine implements VectorSimilarityEngine {
                 .thenComparing((a, b) -> Long.compare(b.documentId(), a.documentId()));
 
         PriorityQueue<VectorSearchResult> minHeap = new PriorityQueue<>(topK, minHeapComparator);
+        int[] totalCandidates = {0};
 
         storage.forEachVector(candidate -> {
             if (activeDocumentFilter != null && !activeDocumentFilter.isActive(candidate.getDocumentId())) {
                 return;
             }
+            totalCandidates[0]++;
             float similarity = VectorMath.fastNormalizedDotProduct(normalizedQuery, candidate.getValuesDirect());
 
             VectorSearchResult entry = new VectorSearchResult(candidate.getDocumentId(), similarity, 0);
@@ -91,6 +98,6 @@ public class ExactVectorSimilarityEngine implements VectorSimilarityEngine {
             finalResults.add(rankedList.get(i).withRank(i + 1));
         }
 
-        return Collections.unmodifiableList(finalResults);
+        return new VectorSearchPage(Collections.unmodifiableList(finalResults), totalCandidates[0]);
     }
 }

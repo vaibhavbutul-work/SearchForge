@@ -175,11 +175,13 @@ public class SearchController {
         }
 
         // 3. Fallback standard BM25 retrieval
-        List<RankedSearchResult> rankedResults = rankedRetrievalEngine.search(trimmedQuery, limit);
+        RankedRetrievalEngine.SearchResultPage page = rankedRetrievalEngine.searchPage(trimmedQuery, limit);
+        List<RankedSearchResult> rankedResults = page != null ? page.results() : rankedRetrievalEngine.search(trimmedQuery, limit);
+        int totalHits = page != null ? page.totalHits() : rankedResults.size();
         long durationMs = (System.nanoTime() - startNs) / 1_000_000;
         Set<String> highlightTerms = extractHighlightTerms(trimmedQuery, didYouMean);
 
-        return ResponseEntity.ok(buildSearchResponse(trimmedQuery, didYouMean, rankedResults, durationMs, explain, highlightTerms));
+        return ResponseEntity.ok(buildSearchResponse(trimmedQuery, didYouMean, rankedResults, totalHits, durationMs, explain, highlightTerms));
     }
 
     /**
@@ -200,11 +202,13 @@ public class SearchController {
         try {
             long startNs = System.nanoTime();
             String trimmedQuery = query.trim();
-            List<RankedSearchResult> rankedResults = rankedBooleanQueryEngine.searchRankedBoolean(trimmedQuery, limit);
+            RankedRetrievalEngine.SearchResultPage page = rankedBooleanQueryEngine.searchRankedBooleanPage(trimmedQuery, limit);
+            List<RankedSearchResult> rankedResults = page != null ? page.results() : rankedBooleanQueryEngine.searchRankedBoolean(trimmedQuery, limit);
+            int totalHits = page != null ? page.totalHits() : rankedResults.size();
             long durationMs = (System.nanoTime() - startNs) / 1_000_000;
 
             Set<String> highlightTerms = extractHighlightTerms(trimmedQuery, null);
-            return ResponseEntity.ok(buildSearchResponse(trimmedQuery, null, rankedResults, durationMs, explain, highlightTerms));
+            return ResponseEntity.ok(buildSearchResponse(trimmedQuery, null, rankedResults, totalHits, durationMs, explain, highlightTerms));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of(
                     "error", "Invalid Boolean query syntax: " + ex.getMessage()
@@ -242,11 +246,13 @@ public class SearchController {
         try {
             long startNs = System.nanoTime();
             String trimmedQuery = query.trim();
-            List<RankedSearchResult> rankedResults = rankedBooleanQueryEngine.searchFiltered(trimmedQuery, filter.trim(), limit);
+            RankedRetrievalEngine.SearchResultPage page = rankedBooleanQueryEngine.searchFilteredPage(trimmedQuery, filter.trim(), limit);
+            List<RankedSearchResult> rankedResults = page != null ? page.results() : rankedBooleanQueryEngine.searchFiltered(trimmedQuery, filter.trim(), limit);
+            int totalHits = page != null ? page.totalHits() : rankedResults.size();
             long durationMs = (System.nanoTime() - startNs) / 1_000_000;
 
             Set<String> highlightTerms = extractHighlightTerms(trimmedQuery, null);
-            return ResponseEntity.ok(buildSearchResponse(trimmedQuery, null, rankedResults, durationMs, explain, highlightTerms));
+            return ResponseEntity.ok(buildSearchResponse(trimmedQuery, null, rankedResults, totalHits, durationMs, explain, highlightTerms));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of(
                     "error", "Invalid Boolean filter syntax: " + ex.getMessage()
@@ -328,7 +334,7 @@ public class SearchController {
                     highlightedSnippet = hs.highlightedHtml();
                 } else {
                     snippet = createSnippet(cleanText);
-                    highlightedSnippet = snippet;
+                    highlightedSnippet = org.springframework.web.util.HtmlUtils.htmlEscape(snippet);
                 }
             } else {
                 snippet = "";
@@ -362,7 +368,7 @@ public class SearchController {
                 query,
                 effectiveModeStr,
                 didYouMean,
-                hits.size(),
+                Math.max(hybridResult.totalHits(), hits.size()),
                 hits.size(),
                 durationMs,
                 fallbackFlag,
@@ -374,11 +380,12 @@ public class SearchController {
     private RankedSearchResponse buildSearchResponse(String query,
                                                      String didYouMean,
                                                      List<RankedSearchResult> rankedResults,
+                                                     int totalHits,
                                                      long durationMs,
                                                      boolean explain,
                                                      Set<String> highlightTerms) {
         if (rankedResults.isEmpty()) {
-            return new RankedSearchResponse(query, "lexical", didYouMean, 0, 0, durationMs, List.of());
+            return new RankedSearchResponse(query, "lexical", didYouMean, totalHits, 0, durationMs, List.of());
         }
 
         // Efficient batch metadata lookup to prevent N+1 queries
@@ -413,7 +420,7 @@ public class SearchController {
                     highlightedSnippet = hs.highlightedHtml();
                 } else {
                     snippet = createSnippet(cleanText);
-                    highlightedSnippet = snippet;
+                    highlightedSnippet = org.springframework.web.util.HtmlUtils.htmlEscape(snippet);
                 }
             } else {
                 snippet = "";
@@ -442,7 +449,7 @@ public class SearchController {
                 query,
                 "lexical",
                 didYouMean,
-                hits.size(),
+                Math.max(totalHits, hits.size()),
                 hits.size(),
                 durationMs,
                 hits

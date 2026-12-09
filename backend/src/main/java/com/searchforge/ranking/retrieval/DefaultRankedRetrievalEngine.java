@@ -67,28 +67,37 @@ public class DefaultRankedRetrievalEngine implements RankedRetrievalEngine {
 
     @Override
     public List<RankedSearchResult> search(String query, int limit) {
+        return searchPage(query, limit).results();
+    }
+
+    @Override
+    public SearchResultPage searchPage(String query, int limit) {
         if (query == null || query.isBlank() || limit <= 0) {
-            return List.of();
+            return new SearchResultPage(List.of(), 0);
         }
 
         // Apply synonym expansion if configured and query is not an exact quoted phrase
         if (synonymExpansionService != null && !query.contains("\"")) {
             ExpandedQuery expanded = synonymExpansionService.expandQuery(query);
             if (expanded != null && expanded.isExpanded()) {
-                return search(expanded, limit);
+                return searchExpandedPage(expanded, limit);
             }
         }
 
-        return searchStandard(query, limit);
+        return searchStandardPage(query, limit);
     }
 
     @Override
     public List<RankedSearchResult> search(ExpandedQuery expandedQuery, int limit) {
+        return searchExpandedPage(expandedQuery, limit).results();
+    }
+
+    private SearchResultPage searchExpandedPage(ExpandedQuery expandedQuery, int limit) {
         if (expandedQuery == null || limit <= 0) {
-            return List.of();
+            return new SearchResultPage(List.of(), 0);
         }
         if (!expandedQuery.isExpanded()) {
-            return searchStandard(expandedQuery.originalQuery(), limit);
+            return searchStandardPage(expandedQuery.originalQuery(), limit);
         }
 
         // 1. Linguistic processing of expanded terms to extract stems and maximum weights
@@ -102,14 +111,14 @@ public class DefaultRankedRetrievalEngine implements RankedRetrievalEngine {
         }
 
         if (stemWeights.isEmpty()) {
-            return List.of();
+            return new SearchResultPage(List.of(), 0);
         }
 
         // 2. Atomic Collection Statistics & Postings Snapshot Extraction
         IndexQuerySnapshot snapshot = invertedIndex.getSnapshot(stemWeights.keySet());
         long totalDocuments = snapshot.totalDocuments();
         if (totalDocuments <= 0) {
-            return List.of();
+            return new SearchResultPage(List.of(), 0);
         }
         double avgDocLength = snapshot.averageDocumentLength();
 
@@ -140,7 +149,7 @@ public class DefaultRankedRetrievalEngine implements RankedRetrievalEngine {
         }
 
         if (candidateTermFrequencies.isEmpty()) {
-            return List.of();
+            return new SearchResultPage(List.of(), 0);
         }
 
         // 4. Convert Candidates to DocumentStats (lengths retrieved from point-in-time snapshot)
@@ -163,11 +172,11 @@ public class DefaultRankedRetrievalEngine implements RankedRetrievalEngine {
         return packageTopKResults(scoredDocuments, limit);
     }
 
-    private List<RankedSearchResult> searchStandard(String query, int limit) {
+    private SearchResultPage searchStandardPage(String query, int limit) {
         // 1. Linguistic Query Processing
         List<ProcessedToken> tokens = tokenizer.tokenize(query);
         if (tokens.isEmpty()) {
-            return List.of();
+            return new SearchResultPage(List.of(), 0);
         }
 
         List<String> queryTerms = tokens.stream()
@@ -179,7 +188,7 @@ public class DefaultRankedRetrievalEngine implements RankedRetrievalEngine {
         IndexQuerySnapshot snapshot = invertedIndex.getSnapshot(uniqueTerms);
         long totalDocuments = snapshot.totalDocuments();
         if (totalDocuments <= 0) {
-            return List.of();
+            return new SearchResultPage(List.of(), 0);
         }
         double avgDocLength = snapshot.averageDocumentLength();
 
@@ -210,7 +219,7 @@ public class DefaultRankedRetrievalEngine implements RankedRetrievalEngine {
         }
 
         if (candidateTermFrequencies.isEmpty()) {
-            return List.of();
+            return new SearchResultPage(List.of(), 0);
         }
 
         // 4. Convert Candidates to DocumentStats (lengths retrieved from point-in-time snapshot)
@@ -232,15 +241,17 @@ public class DefaultRankedRetrievalEngine implements RankedRetrievalEngine {
         return packageTopKResults(scoredDocuments, limit);
     }
 
-    private List<RankedSearchResult> packageTopKResults(List<ScoredDocument> scoredDocuments, int limit) {
+    private SearchResultPage packageTopKResults(List<ScoredDocument> scoredDocuments, int limit) {
         List<RankedSearchResult> results = new ArrayList<>();
+        int totalHits = 0;
         int rank = 1;
         for (ScoredDocument doc : scoredDocuments) {
             if (doc.score() <= 0.0) {
                 continue;
             }
+            totalHits++;
             if (results.size() >= limit) {
-                break;
+                continue;
             }
 
             List<String> matchedTerms = doc.termScores().keySet().stream()
@@ -256,6 +267,6 @@ public class DefaultRankedRetrievalEngine implements RankedRetrievalEngine {
             ));
         }
 
-        return Collections.unmodifiableList(results);
+        return new SearchResultPage(Collections.unmodifiableList(results), totalHits);
     }
 }

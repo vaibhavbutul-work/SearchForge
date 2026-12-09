@@ -38,4 +38,20 @@ public interface RankedBooleanQueryEngine {
      * @return Ranked list of filtered search results.
      */
     List<RankedSearchResult> searchFiltered(String freeTextQuery, String booleanFilter, int limit);
+
+    /**
+     * Executes a ranked Boolean search and returns both top-K results and total matching document count.
+     */
+    default RankedRetrievalEngine.SearchResultPage searchRankedBooleanPage(String booleanQuery, int limit) {
+        List<RankedSearchResult> results = searchRankedBoolean(booleanQuery, limit);
+        return new RankedRetrievalEngine.SearchResultPage(results, results.size());
+    }
+
+    /**
+     * Executes a filtered ranked search and returns both top-K results and total matching document count.
+     */
+    default RankedRetrievalEngine.SearchResultPage searchFilteredPage(String freeTextQuery, String booleanFilter, int limit) {
+        List<RankedSearchResult> results = searchFiltered(freeTextQuery, booleanFilter, limit);
+        return new RankedRetrievalEngine.SearchResultPage(results, results.size());
+    }
 }

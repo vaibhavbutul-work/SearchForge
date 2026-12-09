@@ -76,10 +76,16 @@ public class DefaultSemanticRetrievalEngine implements SemanticRetrievalEngine {
         }
 
         // 2. Perform exact Top-K vector similarity search
-        List<VectorSearchResult> vectorHits = vectorSimilarityEngine.search(queryVector, resolvedLimit);
+        VectorSimilarityEngine.VectorSearchPage vectorPage = vectorSimilarityEngine.searchWithTotal(queryVector, resolvedLimit);
+        List<VectorSearchResult> vectorHits = vectorPage != null
+                ? vectorPage.results()
+                : vectorSimilarityEngine.search(queryVector, resolvedLimit);
+        int totalHits = vectorPage != null
+                ? Math.max(vectorPage.totalMatches(), vectorHits.size())
+                : vectorHits.size();
         if (vectorHits.isEmpty()) {
             long elapsed = System.currentTimeMillis() - startTime;
-            return new SemanticSearchResponse(query, "semantic", 0, 0, elapsed, List.of());
+            return new SemanticSearchResponse(query, "semantic", totalHits, 0, elapsed, List.of());
         }
 
         // 3. Hydrate matching documents from database in a single batch query
@@ -122,7 +128,7 @@ public class DefaultSemanticRetrievalEngine implements SemanticRetrievalEngine {
         return new SemanticSearchResponse(
                 query,
                 "semantic",
-                hits.size(),
+                Math.max(totalHits, hits.size()),
                 hits.size(),
                 executionTimeMs,
                 hits

@@ -18,4 +18,17 @@ public interface VectorSimilarityEngine {
      * @throws IllegalArgumentException if queryVector is null, dimensions mismatch, or topK &lt;= 0
      */
     List<VectorSearchResult> search(float[] queryVector, int topK);
+
+    /**
+     * Top-K similarity results paired with the total count of active candidate vectors evaluated.
+     */
+    record VectorSearchPage(List<VectorSearchResult> results, int totalMatches) {}
+
+    /**
+     * Executes similarity search and returns both top-K results and total candidate count.
+     */
+    default VectorSearchPage searchWithTotal(float[] queryVector, int topK) {
+        List<VectorSearchResult> results = search(queryVector, topK);
+        return new VectorSearchPage(results, results.size());
+    }
 }

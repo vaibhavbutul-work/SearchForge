@@ -129,9 +129,11 @@ public class DefaultHybridSearchService implements HybridSearchService {
     }
 
     private HybridSearchResult executeLexical(String query, int limit) {
-        List<RankedSearchResult> lexicalHits = rankedRetrievalEngine.search(query, limit);
+        RankedRetrievalEngine.SearchResultPage page = rankedRetrievalEngine.searchPage(query, limit);
+        List<RankedSearchResult> lexicalHits = page != null ? page.results() : rankedRetrievalEngine.search(query, limit);
+        int totalHits = page != null ? page.totalHits() : lexicalHits.size();
         List<HybridCandidate> candidates = mapLexicalHits(lexicalHits);
-        return HybridSearchResult.of(query, SearchMode.LEXICAL, candidates);
+        return HybridSearchResult.of(query, SearchMode.LEXICAL, candidates, totalHits);
     }
 
     private HybridSearchResult executeSemantic(String query, int limit) {
@@ -141,7 +143,11 @@ public class DefaultHybridSearchService implements HybridSearchService {
             }
 
             float[] queryVector = vectorizeQuery(query);
-            List<VectorSearchResult> vectorHits = vectorSimilarityEngine.search(queryVector, limit);
+            VectorSimilarityEngine.VectorSearchPage vectorPage = vectorSimilarityEngine.searchWithTotal(queryVector, limit);
+            List<VectorSearchResult> vectorHits = vectorPage != null
+                    ? vectorPage.results()
+                    : vectorSimilarityEngine.search(queryVector, limit);
+            int totalHits = vectorPage != null ? vectorPage.totalMatches() : vectorHits.size();
 
             List<HybridCandidate> candidates = new ArrayList<>(vectorHits.size());
             for (VectorSearchResult hit : vectorHits) {
@@ -160,28 +166,38 @@ public class DefaultHybridSearchService implements HybridSearchService {
                 ));
             }
 
-            return HybridSearchResult.of(query, SearchMode.SEMANTIC, candidates);
+            return HybridSearchResult.of(query, SearchMode.SEMANTIC, candidates, totalHits);
         } catch (Exception ex) {
             log.warn("Semantic retrieval failed for query '{}': {}. Falling back to lexical BM25.", query, ex.getMessage());
-            List<RankedSearchResult> lexicalHits = rankedRetrievalEngine.search(query, limit);
+            RankedRetrievalEngine.SearchResultPage page = rankedRetrievalEngine.searchPage(query, limit);
+            List<RankedSearchResult> lexicalHits = page != null ? page.results() : rankedRetrievalEngine.search(query, limit);
+            int totalHits = page != null ? page.totalHits() : lexicalHits.size();
             return HybridSearchResult.fallback(
                     query,
                     SearchMode.SEMANTIC,
                     SearchMode.LEXICAL,
                     "Semantic retrieval unavailable: " + ex.getMessage(),
-                    mapLexicalHits(lexicalHits)
+                    mapLexicalHits(lexicalHits),
+                    totalHits
             );
         }
     }
 
-    private record SemanticOutcome(List<VectorSearchResult> hits, String failureReason) {}
+    private record SemanticOutcome(List<VectorSearchResult> hits, int totalMatches, String failureReason) {}
 
     private HybridSearchResult executeHybrid(String query, int limit) {
         int candidatePoolSize = Math.max(limit * poolMultiplier, minPoolSize);
 
         // Execute lexical BM25 and dense semantic retrieval concurrently across virtual threads
-        CompletableFuture<List<RankedSearchResult>> lexicalFuture = CompletableFuture.supplyAsync(
-                () -> rankedRetrievalEngine.search(query, candidatePoolSize),
+        CompletableFuture<RankedRetrievalEngine.SearchResultPage> lexicalFuture = CompletableFuture.supplyAsync(
+                () -> {
+                    RankedRetrievalEngine.SearchResultPage page = rankedRetrievalEngine.searchPage(query, candidatePoolSize);
+                    if (page != null) {
+                        return page;
+                    }
+                    List<RankedSearchResult> hits = rankedRetrievalEngine.search(query, candidatePoolSize);
+                    return new RankedRetrievalEngine.SearchResultPage(hits, hits.size());
+                },
                 searchExecutor
         );
 
@@ -192,28 +208,38 @@ public class DefaultHybridSearchService implements HybridSearchService {
                             throw new IllegalStateException("Semantic components (EmbeddingModel or VectorSimilarityEngine) are not configured");
                         }
                         float[] queryVector = vectorizeQuery(query);
+                        VectorSimilarityEngine.VectorSearchPage page = vectorSimilarityEngine.searchWithTotal(queryVector, candidatePoolSize);
+                        if (page != null) {
+                            return new SemanticOutcome(page.results(), page.totalMatches(), null);
+                        }
                         List<VectorSearchResult> hits = vectorSimilarityEngine.search(queryVector, candidatePoolSize);
-                        return new SemanticOutcome(hits, null);
+                        return new SemanticOutcome(hits, hits.size(), null);
                     } catch (Exception ex) {
                         log.warn("Semantic retrieval failed during hybrid search for query '{}': {}. Degrading to lexical BM25.",
                                 query, ex.getMessage());
-                        return new SemanticOutcome(null, ex.getMessage());
+                        return new SemanticOutcome(null, 0, ex.getMessage());
                     }
                 },
                 searchExecutor
         );
 
-        List<RankedSearchResult> lexicalHits;
+        RankedRetrievalEngine.SearchResultPage lexicalPage;
         SemanticOutcome semanticOutcome;
         try {
-            lexicalHits = lexicalFuture.join();
+            lexicalPage = lexicalFuture.join();
             semanticOutcome = semanticFuture.join();
         } catch (Exception e) {
             log.error("Error awaiting concurrent hybrid search tasks for query '{}': {}", query, e.getMessage());
-            lexicalHits = rankedRetrievalEngine.search(query, candidatePoolSize);
-            semanticOutcome = new SemanticOutcome(null, e.getMessage());
+            RankedRetrievalEngine.SearchResultPage fallbackPage = rankedRetrievalEngine.searchPage(query, candidatePoolSize);
+            if (fallbackPage == null) {
+                List<RankedSearchResult> hits = rankedRetrievalEngine.search(query, candidatePoolSize);
+                fallbackPage = new RankedRetrievalEngine.SearchResultPage(hits, hits.size());
+            }
+            lexicalPage = fallbackPage;
+            semanticOutcome = new SemanticOutcome(null, 0, e.getMessage());
         }
 
+        List<RankedSearchResult> lexicalHits = lexicalPage.results();
         List<VectorSearchResult> semanticHits = semanticOutcome.hits();
         String semanticFailureReason = semanticOutcome.failureReason();
 
@@ -225,7 +251,8 @@ public class DefaultHybridSearchService implements HybridSearchService {
                     SearchMode.HYBRID,
                     SearchMode.LEXICAL,
                     "Semantic retrieval failed; degraded to lexical BM25: " + semanticFailureReason,
-                    mapLexicalHits(truncatedLexical)
+                    mapLexicalHits(truncatedLexical),
+                    lexicalPage.totalHits()
             );
         }
 
@@ -288,7 +315,18 @@ public class DefaultHybridSearchService implements HybridSearchService {
             ));
         }
 
-        return HybridSearchResult.of(query, SearchMode.HYBRID, candidates);
+        Set<Long> uniqueCandidateIds = new HashSet<>(lexicalHits.size() + (semanticHits != null ? semanticHits.size() : 0));
+        for (RankedSearchResult hit : lexicalHits) {
+            uniqueCandidateIds.add(hit.docId());
+        }
+        if (semanticHits != null) {
+            for (VectorSearchResult hit : semanticHits) {
+                uniqueCandidateIds.add(hit.documentId());
+            }
+        }
+        int totalHits = Math.max(uniqueCandidateIds.size(), Math.max(lexicalPage.totalHits(), semanticOutcome.totalMatches()));
+
+        return HybridSearchResult.of(query, SearchMode.HYBRID, candidates, totalHits);
     }
 
     private float[] vectorizeQuery(String query) {

@@ -40,4 +40,17 @@ public interface RankedRetrievalEngine {
     default List<RankedSearchResult> search(ExpandedQuery expandedQuery, int limit) {
         return search(expandedQuery != null ? expandedQuery.originalQuery() : "", limit);
     }
+
+    /**
+     * Top-K ranked results paired with the total count of matching documents across the index.
+     */
+    record SearchResultPage(List<RankedSearchResult> results, int totalHits) {}
+
+    /**
+     * Executes ranked retrieval and returns both top-K results and total matching document count.
+     */
+    default SearchResultPage searchPage(String query, int limit) {
+        List<RankedSearchResult> results = search(query, limit);
+        return new SearchResultPage(results, results.size());
+    }
 }
