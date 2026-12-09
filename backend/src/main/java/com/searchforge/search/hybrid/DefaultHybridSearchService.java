@@ -40,6 +40,7 @@ public class DefaultHybridSearchService implements HybridSearchService {
     private final com.searchforge.semantic.embedding.QueryEmbeddingCache queryEmbeddingCache;
     private final int poolMultiplier;
     private final int minPoolSize;
+    private final double minSemanticSimilarity;
     private final Map<String, Double> sourceWeights;
     private final ExecutorService searchExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -89,8 +90,9 @@ public class DefaultHybridSearchService implements HybridSearchService {
             RankFusionEngine rankFusionEngine,
             @Autowired(required = false) com.searchforge.semantic.embedding.QueryEmbeddingCache queryEmbeddingCache,
             @Value("${search.hybrid.candidate-pool-multiplier:2}") int poolMultiplier,
-            @Value("${search.hybrid.min-candidate-pool-size:50}") int minPoolSize) {
-        this(rankedRetrievalEngine, embeddingModel, vectorSimilarityEngine, rankFusionEngine, queryEmbeddingCache, Map.of(), poolMultiplier, minPoolSize);
+            @Value("${search.hybrid.min-candidate-pool-size:50}") int minPoolSize,
+            @Value("${semantic.retrieval.min-similarity:0.15}") double minSemanticSimilarity) {
+        this(rankedRetrievalEngine, embeddingModel, vectorSimilarityEngine, rankFusionEngine, queryEmbeddingCache, Map.of(), poolMultiplier, minPoolSize, minSemanticSimilarity);
     }
 
     public DefaultHybridSearchService(
@@ -102,6 +104,19 @@ public class DefaultHybridSearchService implements HybridSearchService {
             Map<String, Double> sourceWeights,
             int poolMultiplier,
             int minPoolSize) {
+        this(rankedRetrievalEngine, embeddingModel, vectorSimilarityEngine, rankFusionEngine, queryEmbeddingCache, sourceWeights, poolMultiplier, minPoolSize, 0.0);
+    }
+
+    public DefaultHybridSearchService(
+            RankedRetrievalEngine rankedRetrievalEngine,
+            EmbeddingModel embeddingModel,
+            VectorSimilarityEngine vectorSimilarityEngine,
+            RankFusionEngine rankFusionEngine,
+            com.searchforge.semantic.embedding.QueryEmbeddingCache queryEmbeddingCache,
+            Map<String, Double> sourceWeights,
+            int poolMultiplier,
+            int minPoolSize,
+            double minSemanticSimilarity) {
         this.rankedRetrievalEngine = Objects.requireNonNull(rankedRetrievalEngine, "RankedRetrievalEngine cannot be null");
         this.rankFusionEngine = Objects.requireNonNull(rankFusionEngine, "RankFusionEngine cannot be null");
         this.embeddingModel = embeddingModel;
@@ -110,6 +125,7 @@ public class DefaultHybridSearchService implements HybridSearchService {
         this.sourceWeights = sourceWeights != null ? Map.copyOf(sourceWeights) : Map.of();
         this.poolMultiplier = poolMultiplier > 0 ? poolMultiplier : 2;
         this.minPoolSize = minPoolSize > 0 ? minPoolSize : 50;
+        this.minSemanticSimilarity = Math.max(0.0, minSemanticSimilarity);
     }
 
     @Override
@@ -144,10 +160,13 @@ public class DefaultHybridSearchService implements HybridSearchService {
 
             float[] queryVector = vectorizeQuery(query);
             VectorSimilarityEngine.VectorSearchPage vectorPage = vectorSimilarityEngine.searchWithTotal(queryVector, limit);
-            List<VectorSearchResult> vectorHits = vectorPage != null
+            List<VectorSearchResult> rawVectorHits = vectorPage != null
                     ? vectorPage.results()
                     : vectorSimilarityEngine.search(queryVector, limit);
-            int totalHits = vectorPage != null ? vectorPage.totalMatches() : vectorHits.size();
+            List<VectorSearchResult> vectorHits = filterByMinSimilarity(rawVectorHits);
+            int totalHits = (minSemanticSimilarity > 0.0 || vectorPage == null)
+                    ? vectorHits.size()
+                    : vectorPage.totalMatches();
 
             List<HybridCandidate> candidates = new ArrayList<>(vectorHits.size());
             for (VectorSearchResult hit : vectorHits) {
@@ -210,9 +229,11 @@ public class DefaultHybridSearchService implements HybridSearchService {
                         float[] queryVector = vectorizeQuery(query);
                         VectorSimilarityEngine.VectorSearchPage page = vectorSimilarityEngine.searchWithTotal(queryVector, candidatePoolSize);
                         if (page != null) {
-                            return new SemanticOutcome(page.results(), page.totalMatches(), null);
+                            List<VectorSearchResult> filtered = filterByMinSimilarity(page.results());
+                            int total = minSemanticSimilarity > 0.0 ? filtered.size() : page.totalMatches();
+                            return new SemanticOutcome(filtered, total, null);
                         }
-                        List<VectorSearchResult> hits = vectorSimilarityEngine.search(queryVector, candidatePoolSize);
+                        List<VectorSearchResult> hits = filterByMinSimilarity(vectorSimilarityEngine.search(queryVector, candidatePoolSize));
                         return new SemanticOutcome(hits, hits.size(), null);
                     } catch (Exception ex) {
                         log.warn("Semantic retrieval failed during hybrid search for query '{}': {}. Degrading to lexical BM25.",
@@ -327,6 +348,20 @@ public class DefaultHybridSearchService implements HybridSearchService {
         int totalHits = Math.max(uniqueCandidateIds.size(), Math.max(lexicalPage.totalHits(), semanticOutcome.totalMatches()));
 
         return HybridSearchResult.of(query, SearchMode.HYBRID, candidates, totalHits);
+    }
+
+    private List<VectorSearchResult> filterByMinSimilarity(List<VectorSearchResult> hits) {
+        if (hits == null || hits.isEmpty() || minSemanticSimilarity <= 0.0) {
+            return hits != null ? hits : List.of();
+        }
+        List<VectorSearchResult> filtered = new ArrayList<>();
+        int rank = 1;
+        for (VectorSearchResult hit : hits) {
+            if (hit.similarityScore() >= minSemanticSimilarity) {
+                filtered.add(hit.withRank(rank++));
+            }
+        }
+        return filtered;
     }
 
     private float[] vectorizeQuery(String query) {
