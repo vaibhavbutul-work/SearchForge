@@ -109,12 +109,11 @@ class ProductionConfigurationProfileTest {
         SpringApplication app = new SpringApplication(com.searchforge.SearchForgeApplication.class);
         app.setAdditionalProfiles("dev");
 
-        Map<String, Object> props = new HashMap<>();
-        props.put("SERVER_PORT", "0");
-        props.put("searchforge.lifecycle.startup-reconciliation.enabled", "false");
-        app.setDefaultProperties(props);
-
-        try (ConfigurableApplicationContext ctx = app.run()) {
+        try (ConfigurableApplicationContext ctx = app.run(
+                "--server.port=0",
+                "--SERVER_PORT=0",
+                "--searchforge.lifecycle.startup-reconciliation.enabled=false"
+        )) {
             assertTrue(ctx.isActive());
             assertEquals("org.h2.Driver",
                     ctx.getEnvironment().getProperty("spring.datasource.driver-class-name"));
