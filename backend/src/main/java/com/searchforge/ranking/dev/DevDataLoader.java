@@ -535,6 +535,83 @@ public class DevDataLoader implements CommandLineRunner {
                         "hash_ind_043",
                         200,
                         Instant.now()
+                ),
+
+                // 44. Geography: Mount Everest
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Mount_Everest",
+                        "wikipedia.org",
+                        "Mount Everest, Himalayas, Altitude, and Mountaineering",
+                        "Mount Everest is Earth's highest mountain above sea level, rising 8,848 meters in the Mahalangur Himal sub-range of the Himalayas. Climbers face extreme cold, thin oxygen levels, and treacherous icefalls along routes from Nepal and Tibet.",
+                        "hash_everest_044",
+                        200,
+                        Instant.now()
+                ),
+
+                // 45. Nature: Amazon Rainforest
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Amazon_rainforest",
+                        "wikipedia.org",
+                        "Amazon Rainforest, Tropical Biodiversity, and River Basin",
+                        "The Amazon rainforest is the largest tropical rainforest in the world, spanning much of the Amazon River basin in South America. It harbors extraordinary biodiversity of trees, birds, amphibians, and insects while regulating regional rainfall and carbon storage.",
+                        "hash_amazon_045",
+                        200,
+                        Instant.now()
+                ),
+
+                // 46. Games: Chess
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Chess",
+                        "wikipedia.org",
+                        "Chess Strategy, Openings, Endgame Tactics, and Grandmasters",
+                        "Chess is a two-player abstract strategy board game played on an eight-by-eight checkered grid. Players coordinate pawns, knights, bishops, rooks, and queens through opening theory, tactical combinations, and endgame precision to checkmate the opponent's king.",
+                        "hash_chess_046",
+                        200,
+                        Instant.now()
+                ),
+
+                // 47. Arts: Photography
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Photography",
+                        "wikipedia.org",
+                        "Photography, Camera Lenses, Aperture, Shutter Speed, and Light",
+                        "Photography captures images by recording light through optical lenses onto digital sensors or chemical film. Photographers balance aperture, shutter speed, and ISO sensitivity to control depth of field, motion blur, and exposure.",
+                        "hash_photo_047",
+                        200,
+                        Instant.now()
+                ),
+
+                // 48. Health: Nutrition
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Nutrition",
+                        "wikipedia.org",
+                        "Human Nutrition, Macronutrients, Vitamins, and Metabolism",
+                        "Nutrition examines how food provides essential carbohydrates, proteins, healthy fats, dietary fiber, vitamins, and minerals for human health. Balanced diets support cellular metabolism, immune function, and sustained physical energy.",
+                        "hash_nutr_048",
+                        200,
+                        Instant.now()
+                ),
+
+                // 49. Society: Economics
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Economics",
+                        "wikipedia.org",
+                        "Economics, Supply and Demand, Inflation, and Global Markets",
+                        "Economics studies how societies allocate scarce resources across production, distribution, and consumption. Microeconomics analyzes supply, demand, and pricing in individual markets, while macroeconomics examines GDP growth, inflation, employment, and monetary policy.",
+                        "hash_econ_049",
+                        200,
+                        Instant.now()
+                ),
+
+                // 50. Design: Architecture
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Architecture",
+                        "wikipedia.org",
+                        "Architecture, Structural Engineering, Bridges, and Skyscrapers",
+                        "Architecture blends structural engineering with spatial design to create buildings, bridges, and public spaces. Architects balance load-bearing materials like steel, timber, and reinforced concrete with natural light, acoustics, and environmental sustainability.",
+                        "hash_arch_050",
+                        200,
+                        Instant.now()
                 )
         );
 
