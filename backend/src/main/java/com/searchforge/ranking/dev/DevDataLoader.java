@@ -326,6 +326,72 @@ public class DevDataLoader implements CommandLineRunner {
                         "hash_java_024",
                         200,
                         Instant.now()
+                ),
+
+                // 25. Astronomy: Moon
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Moon",
+                        "wikipedia.org",
+                        "The Moon, Lunar Phases, Tides, and Apollo Exploration",
+                        "The Moon is Earth's only natural satellite and the fifth largest satellite in the Solar System. Its gravitational pull drives ocean tides and stabilizes Earth's axial tilt. Humans first landed on the lunar surface during the Apollo 11 mission in 1969, collecting lunar rocks and studying impact craters and maria.",
+                        "hash_moon_025",
+                        200,
+                        Instant.now()
+                ),
+
+                // 26. Astronomy: Mars
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Mars",
+                        "wikipedia.org",
+                        "Mars Exploration, Red Planet Geology, and Rovers",
+                        "Mars is the fourth planet from the Sun and is often called the Red Planet due to iron oxide dust on its surface. Robotic rovers like Curiosity and Perseverance explore Martian craters, ancient riverbeds, polar ice caps, and Olympus Mons to search for signs of past habitability.",
+                        "hash_mars_026",
+                        200,
+                        Instant.now()
+                ),
+
+                // 27. AI & Machine Learning
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Artificial_intelligence",
+                        "wikipedia.org",
+                        "Artificial Intelligence, Machine Learning, and Neural Networks",
+                        "Artificial intelligence is the capability of computational systems to perform tasks typically associated with human intelligence, including learning, reasoning, perception, and decision making. Modern machine learning and deep neural networks train on large datasets to recognize patterns, translate languages, and classify images.",
+                        "hash_ai_027",
+                        200,
+                        Instant.now()
+                ),
+
+                // 28. Large Language Models
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Large_language_model",
+                        "wikipedia.org",
+                        "Large Language Models, Transformers, and Self-Attention",
+                        "A large language model is a neural network trained on massive text corpora using the transformer architecture and self-attention mechanisms. These models generate coherent text, summarize documents, write software code, and power semantic embeddings for modern search engines.",
+                        "hash_llm_028",
+                        200,
+                        Instant.now()
+                ),
+
+                // 29. Vector Search & Embeddings
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Vector_database",
+                        "wikipedia.org",
+                        "Vector Search, Dense Embeddings, and Cosine Similarity",
+                        "Vector search indexes high-dimensional numerical embeddings to find semantically similar documents using cosine similarity or dot product distance. Unlike keyword matching alone, dense vector retrieval captures conceptual meaning and synonyms across queries and documents.",
+                        "hash_vec_029",
+                        200,
+                        Instant.now()
+                ),
+
+                // 30. Physics: Quantum Mechanics
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Quantum_mechanics",
+                        "wikipedia.org",
+                        "Quantum Mechanics, Wave-Particle Duality, and Entanglement",
+                        "Quantum mechanics is a fundamental theory in physics describing the behavior of matter and energy at atomic and subatomic scales. Core principles include quantized energy levels, wave-particle duality, the Heisenberg uncertainty principle, and quantum entanglement.",
+                        "hash_qm_030",
+                        200,
+                        Instant.now()
                 )
         );
 
