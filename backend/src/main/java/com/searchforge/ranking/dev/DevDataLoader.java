@@ -392,6 +392,72 @@ public class DevDataLoader implements CommandLineRunner {
                         "hash_qm_030",
                         200,
                         Instant.now()
+                ),
+
+                // 31. Physics: General Relativity
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/General_relativity",
+                        "wikipedia.org",
+                        "General Relativity, Gravity, Spacetime, and Black Holes",
+                        "Albert Einstein's theory of general relativity describes gravity not as a force, but as the curvature of four-dimensional spacetime caused by mass and energy. It predicts gravitational lensing, time dilation, gravitational waves, and the existence of black holes.",
+                        "hash_gr_031",
+                        200,
+                        Instant.now()
+                ),
+
+                // 32. Biology: DNA & Genetics
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/DNA",
+                        "wikipedia.org",
+                        "DNA Double Helix, Genetics, and Molecular Biology",
+                        "Deoxyribonucleic acid, or DNA, is a double-stranded polymer carrying genetic instructions for the growth, development, functioning, and reproduction of all known organisms. Its four nucleotide bases encode proteins through transcription and translation inside living cells.",
+                        "hash_dna_032",
+                        200,
+                        Instant.now()
+                ),
+
+                // 33. Environment: Climate Change
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Climate_change",
+                        "wikipedia.org",
+                        "Climate Change, Greenhouse Gases, and Global Warming",
+                        "Climate change refers to long-term shifts in global temperatures and weather patterns driven primarily by human emissions of greenhouse gases such as carbon dioxide and methane. Mitigation strategies include clean energy transition, reforestation, and carbon capture.",
+                        "hash_climate_033",
+                        200,
+                        Instant.now()
+                ),
+
+                // 34. Energy: Renewable Energy
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Renewable_energy",
+                        "wikipedia.org",
+                        "Renewable Energy, Solar Panels, Wind Turbines, and Hydro",
+                        "Renewable energy is generated from natural resources that replenish continuously, including sunlight, wind, flowing water, and geothermal heat. Photovoltaic solar panels and offshore wind turbines are rapidly expanding clean electricity generation worldwide.",
+                        "hash_energy_034",
+                        200,
+                        Instant.now()
+                ),
+
+                // 35. Tech: Docker Containers
+                new CrawledDocument(
+                        "https://docs.docker.com/get-started/overview/",
+                        "docker.com",
+                        "Docker Containers, Images, and Reproducible Environments",
+                        "Docker packages applications and their dependencies into lightweight, portable containers that run consistently across laptops, test servers, and cloud clusters. Dockerfiles define reproducible image layers, while Docker Compose orchestrates multi-container stacks.",
+                        "hash_docker_035",
+                        200,
+                        Instant.now()
+                ),
+
+                // 36. Tech: Kubernetes
+                new CrawledDocument(
+                        "https://kubernetes.io/docs/concepts/overview/",
+                        "kubernetes.io",
+                        "Kubernetes Container Orchestration, Pods, and Scaling",
+                        "Kubernetes is an open source platform for automating deployment, scaling, and management of containerized workloads. It groups containers into pods, balances network traffic across services, and performs self-healing restarts and rolling updates.",
+                        "hash_k8s_036",
+                        200,
+                        Instant.now()
                 )
         );
 
