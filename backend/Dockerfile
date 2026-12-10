@@ -10,7 +10,7 @@ WORKDIR /build
 # Copy Maven wrapper and pom.xml first for optimal dependency layer caching
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
-RUN chmod +x mvnw && ./mvnw dependency:go-offline --batch-mode --no-transfer-progress
+RUN chmod +x mvnw && (./mvnw dependency:go-offline --batch-mode --no-transfer-progress || ./mvnw dependency:go-offline --batch-mode --no-transfer-progress)
 
 # Copy source code and build executable fat-JAR
 COPY src src
