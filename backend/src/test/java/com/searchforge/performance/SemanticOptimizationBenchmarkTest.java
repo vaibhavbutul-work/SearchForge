@@ -95,34 +95,37 @@ class SemanticOptimizationBenchmarkTest {
         assertTrue(maxDelta < 1e-5, "Max numerical drift across 10,000 vectors was: " + maxDelta);
 
         // 2. Warmup JIT C2
-        for (int i = 0; i < 2_000; i++) {
+        for (int i = 0; i < 10_000; i++) {
             int idx = i % vectorPairs;
             VectorMath.cosineSimilarity(vecsA[idx], vecsB[idx]);
             VectorMath.fastNormalizedDotProduct(vecsA[idx], vecsB[idx]);
         }
 
-        // 3. Timed Cosine Similarity (with norm squaring and square roots)
-        long startCosine = System.nanoTime();
-        for (int i = 0; i < vectorPairs; i++) {
-            VectorMath.cosineSimilarity(vecsA[i], vecsB[i]);
-        }
-        long cosineNanos = System.nanoTime() - startCosine;
+        // 3. Measure best-of-5 trials to avoid transient OS/GC scheduling jitter on CI runners
+        long bestCosineNanos = Long.MAX_VALUE;
+        long bestFastNanos = Long.MAX_VALUE;
+        for (int trial = 0; trial < 5; trial++) {
+            long startCosine = System.nanoTime();
+            for (int i = 0; i < vectorPairs; i++) {
+                VectorMath.cosineSimilarity(vecsA[i], vecsB[i]);
+            }
+            bestCosineNanos = Math.min(bestCosineNanos, System.nanoTime() - startCosine);
 
-        // 4. Timed Fast Normalized Dot Product (bypassing norms and square roots)
-        long startFast = System.nanoTime();
-        for (int i = 0; i < vectorPairs; i++) {
-            VectorMath.fastNormalizedDotProduct(vecsA[i], vecsB[i]);
+            long startFast = System.nanoTime();
+            for (int i = 0; i < vectorPairs; i++) {
+                VectorMath.fastNormalizedDotProduct(vecsA[i], vecsB[i]);
+            }
+            bestFastNanos = Math.min(bestFastNanos, System.nanoTime() - startFast);
         }
-        long fastNanos = System.nanoTime() - startFast;
 
-        double cosineMs = cosineNanos / 1_000_000.0;
-        double fastMs = fastNanos / 1_000_000.0;
+        double cosineMs = bestCosineNanos / 1_000_000.0;
+        double fastMs = bestFastNanos / 1_000_000.0;
         double speedup = (fastMs > 0) ? (cosineMs / fastMs) : 1.0;
 
         log.info("Task 10.6 Vector Math Benchmark: 10,000 384-D comparisons: Standard Cosine = {} ms | Fast Normalized Dot = {} ms | Speedup: {}x (Max Delta: {})",
                 String.format("%.2f", cosineMs), String.format("%.2f", fastMs), String.format("%.2f", speedup), maxDelta);
 
-        assertTrue(fastNanos <= cosineNanos, "Fast normalized dot product must be at least as fast as standard cosine");
+        assertTrue(bestFastNanos <= bestCosineNanos, "Fast normalized dot product must be at least as fast as standard cosine");
     }
 
     @Test
