@@ -458,6 +458,83 @@ public class DevDataLoader implements CommandLineRunner {
                         "hash_k8s_036",
                         200,
                         Instant.now()
+                ),
+
+                // 37. Tech: React
+                new CrawledDocument(
+                        "https://react.dev/learn",
+                        "react.dev",
+                        "React Components, State, Hooks, and Modern Web Interfaces",
+                        "React is a JavaScript library for building interactive user interfaces from reusable components. Developers manage component state and side effects with hooks, render dynamic lists efficiently, and build fast single-page web applications.",
+                        "hash_react_037",
+                        200,
+                        Instant.now()
+                ),
+
+                // 38. Tech: HTTP & REST APIs
+                new CrawledDocument(
+                        "https://developer.mozilla.org/en-US/docs/Web/HTTP",
+                        "mozilla.org",
+                        "HTTP Protocol, REST APIs, Status Codes, and Caching",
+                        "The Hypertext Transfer Protocol is the foundation of data communication on the World Wide Web. Clients send GET, POST, PUT, and DELETE requests to servers, which respond with status codes like 200 OK, 400 Bad Request, or 404 Not Found along with JSON or HTML payloads.",
+                        "hash_http_038",
+                        200,
+                        Instant.now()
+                ),
+
+                // 39. Tech: Cryptography
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Cryptography",
+                        "wikipedia.org",
+                        "Cryptography, Public-Key Encryption, Hashing, and TLS",
+                        "Cryptography protects digital communication and stored data through mathematical algorithms. Symmetric encryption, public-key cryptography, cryptographic hash functions like SHA-256, and TLS certificates ensure confidentiality, integrity, and authentication.",
+                        "hash_crypto_039",
+                        200,
+                        Instant.now()
+                ),
+
+                // 40. Tech: Linux
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Linux",
+                        "wikipedia.org",
+                        "Linux Kernel, Open Source Operating Systems, and Servers",
+                        "Linux is a family of open source Unix-like operating systems built around the Linux kernel created by Linus Torvalds in 1991. It powers most cloud servers, containers, supercomputers, and embedded devices worldwide.",
+                        "hash_linux_040",
+                        200,
+                        Instant.now()
+                ),
+
+                // 41. History: Ancient Rome
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Ancient_Rome",
+                        "wikipedia.org",
+                        "Ancient Rome, Republic, Empire, Aqueducts, and Law",
+                        "Ancient Rome grew from a small settlement on the Tiber River into a vast Mediterranean empire. Roman engineering produced stone roads, aqueducts, concrete domes, and amphitheaters, while Roman legal traditions shaped modern civil law.",
+                        "hash_rome_041",
+                        200,
+                        Instant.now()
+                ),
+
+                // 42. History: The Renaissance
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Renaissance",
+                        "wikipedia.org",
+                        "The Renaissance, Humanism, Art, and Scientific Discovery",
+                        "The Renaissance was a cultural and intellectual rebirth in Europe spanning the 14th to 17th centuries. Thinkers, artists, and scientists including Leonardo da Vinci, Michelangelo, and Galileo advanced perspective painting, anatomy, astronomy, and humanism.",
+                        "hash_ren_042",
+                        200,
+                        Instant.now()
+                ),
+
+                // 43. History: Industrial Revolution
+                new CrawledDocument(
+                        "https://en.wikipedia.org/wiki/Industrial_Revolution",
+                        "wikipedia.org",
+                        "Industrial Revolution, Steam Engines, Railways, and Factories",
+                        "The Industrial Revolution marked the transition from hand production to mechanized manufacturing powered by steam engines, coal, and iron. Railways, textile mills, and telegraph networks transformed global commerce, urbanization, and transportation.",
+                        "hash_ind_043",
+                        200,
+                        Instant.now()
                 )
         );
 
