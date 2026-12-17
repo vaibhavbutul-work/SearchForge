@@ -31,8 +31,11 @@ public class RateLimiterRegistry {
 
     private record TokenBucketEntry(TokenBucket bucket, long lastAccessNanos) {}
 
+    private final TrustedProxyMatcher trustedProxyMatcher;
+
     public RateLimiterRegistry(SecurityProperties properties) {
         this.properties = properties;
+        this.trustedProxyMatcher = new TrustedProxyMatcher(properties.getRateLimit().getTrustedProxies());
     }
 
     /**
@@ -63,31 +66,53 @@ public class RateLimiterRegistry {
     }
 
     /**
-     * Resolves the true client IP address, safely extracting from proxy headers
-     * (X-Forwarded-For, X-Real-IP) with fallback to remote address.
+     * Resolves the client IP address used as the rate-limiting key.
+     *
+     * Forwarding headers are client-controllable, so they are honored only when the direct peer
+     * ({@code getRemoteAddr()}) is a configured trusted proxy. The X-Forwarded-For chain is then
+     * walked right-to-left, skipping trusted proxy hops: the first untrusted address is the address
+     * our own proxy actually observed. Taking the leftmost entry would let any client spoof an
+     * arbitrary IP per request and bypass rate limiting entirely.
      */
     public String resolveClientIp(HttpServletRequest request) {
         if (request == null) {
             return "unknown";
         }
 
+        String remoteAddr = request.getRemoteAddr();
+        String peer = (remoteAddr != null && !remoteAddr.isBlank()) ? remoteAddr.trim() : "unknown";
+
+        if (!trustedProxyMatcher.isTrusted(peer)) {
+            return peer;
+        }
+
         String xForwardedFor = request.getHeader("X-Forwarded-For");
         if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            // In a proxy chain, the first IP is the original client
-            int commaIndex = xForwardedFor.indexOf(',');
-            if (commaIndex != -1) {
-                return xForwardedFor.substring(0, commaIndex).trim();
+            String[] hops = xForwardedFor.split(",");
+            String lastValid = null;
+            for (int i = hops.length - 1; i >= 0; i--) {
+                String hop = TrustedProxyMatcher.normalize(hops[i]);
+                if (hop == null) {
+                    // Unparseable entry: stop walking; never trust what lies to its left
+                    break;
+                }
+                lastValid = hop;
+                if (!trustedProxyMatcher.isTrusted(hop)) {
+                    return hop;
+                }
             }
-            return xForwardedFor.trim();
+            if (lastValid != null) {
+                // Every hop was a trusted proxy (e.g. internal traffic); use the outermost one
+                return lastValid;
+            }
         }
 
-        String xRealIp = request.getHeader("X-Real-IP");
-        if (xRealIp != null && !xRealIp.isBlank()) {
-            return xRealIp.trim();
+        String xRealIp = TrustedProxyMatcher.normalize(request.getHeader("X-Real-IP"));
+        if (xRealIp != null) {
+            return xRealIp;
         }
 
-        String remoteAddr = request.getRemoteAddr();
-        return (remoteAddr != null && !remoteAddr.isBlank()) ? remoteAddr.trim() : "unknown";
+        return peer;
     }
 
     private TokenBucket createBucketForTier(Tier tier) {
@@ -113,6 +138,20 @@ public class RateLimiterRegistry {
         log.debug("RateLimiterRegistry size ({}) exceeded threshold. Pruning inactive buckets.", buckets.size());
         long cutoff = System.nanoTime() - (15L * 60 * 1_000_000_000L); // 15 minutes inactive
         buckets.entrySet().removeIf(entry -> entry.getValue().lastAccessNanos() < cutoff);
+
+        // A flood of distinct clients within the idle window would otherwise defeat the cap entirely.
+        // Evict least-recently-used buckets down to 90% capacity so pruning is amortized, not per-request.
+        if (buckets.size() > MAX_REGISTRY_ENTRIES) {
+            int target = (int) (MAX_REGISTRY_ENTRIES * 0.9);
+            int toRemove = buckets.size() - target;
+            buckets.entrySet().stream()
+                    .sorted(java.util.Comparator.comparingLong(e -> e.getValue().lastAccessNanos()))
+                    .limit(toRemove)
+                    .map(Map.Entry::getKey)
+                    .toList()
+                    .forEach(buckets::remove);
+            log.warn("RateLimiterRegistry evicted {} least-recently-used buckets to enforce capacity bound", toRemove);
+        }
     }
 
     /**

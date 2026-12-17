@@ -82,6 +82,7 @@ searchforge:
       search-burst-capacity: ${RATE_LIMIT_SEARCH_BURST:20}
       admin-requests-per-minute: ${RATE_LIMIT_ADMIN_RPM:20}
       admin-burst-capacity: ${RATE_LIMIT_ADMIN_BURST:5}
+      trusted-proxies: ${RATE_LIMIT_TRUSTED_PROXIES:127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
 
 semantic:
   embedding:
