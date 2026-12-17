@@ -93,13 +93,61 @@ class RateLimitingTest {
     class RegistryTests {
 
         @Test
-        @DisplayName("Should correctly extract client IP from X-Forwarded-For proxy header")
+        @DisplayName("Should take the rightmost untrusted hop from X-Forwarded-For behind a trusted proxy")
         void shouldExtractClientIpFromXForwardedFor() {
             MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setRemoteAddr("172.18.0.5"); // nginx container on the Docker network
             request.addHeader("X-Forwarded-For", "203.0.113.195, 70.41.3.18, 150.172.238.178");
 
             String ip = registry.resolveClientIp(request);
-            assertEquals("203.0.113.195", ip, "First IP in X-Forwarded-For chain must be identified as client IP");
+            assertEquals("150.172.238.178", ip,
+                    "The hop appended by our trusted proxy is the only non-spoofable client address");
+        }
+
+        @Test
+        @DisplayName("Spoofed X-Forwarded-For prefixes must not change the rate-limit identity")
+        void spoofedForwardedForPrefixCannotRotateIdentity() {
+            MockHttpServletRequest first = new MockHttpServletRequest();
+            first.setRemoteAddr("172.18.0.5");
+            first.addHeader("X-Forwarded-For", "1.1.1.1, 198.51.100.7");
+
+            MockHttpServletRequest second = new MockHttpServletRequest();
+            second.setRemoteAddr("172.18.0.5");
+            second.addHeader("X-Forwarded-For", "9.9.9.9, 198.51.100.7");
+
+            assertEquals("198.51.100.7", registry.resolveClientIp(first));
+            assertEquals("198.51.100.7", registry.resolveClientIp(second));
+        }
+
+        @Test
+        @DisplayName("Forwarding headers from an untrusted direct peer must be ignored")
+        void forwardingHeadersFromUntrustedPeerAreIgnored() {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setRemoteAddr("203.0.113.50");
+            request.addHeader("X-Forwarded-For", "10.0.0.1");
+            request.addHeader("X-Real-IP", "10.0.0.2");
+
+            assertEquals("203.0.113.50", registry.resolveClientIp(request));
+        }
+
+        @Test
+        @DisplayName("Non-IP X-Forwarded-For garbage must never be used as an identity")
+        void garbageForwardedForFallsBack() {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setRemoteAddr("127.0.0.1");
+            request.addHeader("X-Forwarded-For", "not-an-ip");
+
+            assertEquals("127.0.0.1", registry.resolveClientIp(request));
+        }
+
+        @Test
+        @DisplayName("Registry size must stay bounded under a flood of distinct active clients")
+        void registryStaysBoundedUnderFlood() {
+            for (int i = 0; i < 12_000; i++) {
+                registry.getBucket("client-" + i, RateLimiterRegistry.Tier.SEARCH);
+            }
+            assertTrue(registry.size() <= 10_001,
+                    "Registry must evict LRU buckets instead of growing without bound, size=" + registry.size());
         }
 
         @Test

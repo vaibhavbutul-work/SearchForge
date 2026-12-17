@@ -174,6 +174,22 @@ public class SecurityProperties {
         public void setAdminBurstCapacity(int adminBurstCapacity) {
             this.adminBurstCapacity = adminBurstCapacity;
         }
+
+        /**
+         * IPs or CIDR ranges of reverse proxies whose X-Forwarded-For / X-Real-IP headers are trusted.
+         * Forwarding headers from any other peer are ignored, so clients cannot spoof their identity
+         * to evade rate limiting. Defaults cover loopback and private networks (e.g. the Docker nginx proxy).
+         */
+        private java.util.List<String> trustedProxies = new java.util.ArrayList<>(java.util.List.of(
+                "127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"));
+
+        public java.util.List<String> getTrustedProxies() {
+            return trustedProxies;
+        }
+
+        public void setTrustedProxies(java.util.List<String> trustedProxies) {
+            this.trustedProxies = trustedProxies != null ? trustedProxies : new java.util.ArrayList<>();
+        }
     }
 
     /**
