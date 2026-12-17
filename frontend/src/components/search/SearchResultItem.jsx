@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import RankingExplanation from './RankingExplanation';
+import searchService from '../../services/search/searchService';
 import styles from './SearchResultItem.module.css';
 
 export default function SearchResultItem({
   result,
   rank = 1,
   mode = 'hybrid',
+  query = '',
   onExplain,
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -29,6 +31,7 @@ export default function SearchResultItem({
     rrfScore = null,
     rerankScore = null,
     firstStageRank = null,
+    clickBoost = null,
   } = result || {};
 
   const effectiveId = docId ?? documentId;
@@ -84,6 +87,8 @@ export default function SearchResultItem({
           target="_blank"
           rel="noopener noreferrer"
           className={styles.titleLink}
+          onClick={() => searchService.recordClick(query, effectiveId, rank)}
+          onAuxClick={(e) => { if (e.button === 1) searchService.recordClick(query, effectiveId, rank); }}
         >
           {title}
         </a>
@@ -100,6 +105,16 @@ export default function SearchResultItem({
 
       <div className={styles.metadataBar}>
         <span className={styles.rankBadge}>#{rank}</span>
+
+        {/* Boost learned from other users' clicks for this query */}
+        {clickBoost != null && (
+          <span
+            className={styles.clickBadge}
+            title="People who searched this often opened this result, so it was moved up"
+          >
+            Clicked: +{Number(clickBoost).toFixed(2)}
+          </span>
+        )}
 
         {/* Second-stage cross-encoder reranking: score and movement from the first-stage rank */}
         {rerankScore != null && (

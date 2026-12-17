@@ -59,6 +59,13 @@ public class SearchController {
     private final SnippetGeneratorService snippetGeneratorService;
     private final HybridSearchService hybridSearchService;
     private com.searchforge.rerank.RerankingService rerankingService;
+    private com.searchforge.feedback.ClickFeedbackService clickFeedbackService;
+
+    /** Optional click-feedback learning; re-orders results for queries that have click history. */
+    @Autowired(required = false)
+    public void setClickFeedbackService(com.searchforge.feedback.ClickFeedbackService clickFeedbackService) {
+        this.clickFeedbackService = clickFeedbackService;
+    }
 
     /** Optional second-stage cross-encoder reranker (setter injection keeps existing constructors stable). */
     @Autowired(required = false)
@@ -169,16 +176,33 @@ public class SearchController {
         // 2. Delegate to HybridSearchService if available
         if (hybridSearchService != null) {
             boolean rerankRequested = rerank && rerankingService != null;
-            int fetchSize = rerankRequested ? Math.max(limit, rerankingService.depth()) : limit;
+            boolean feedbackActive = clickFeedbackService != null && clickFeedbackService.hasFeedback(trimmedQuery);
+            int fetchSize = limit;
+            if (rerankRequested) {
+                fetchSize = Math.max(fetchSize, rerankingService.depth());
+            }
+            if (feedbackActive) {
+                // Look a little past the page so a clicked result just below the cut can move up
+                fetchSize = Math.max(fetchSize, Math.min(limit + 10, 100));
+            }
             HybridSearchResult hybridResult = hybridSearchService.search(trimmedQuery, searchMode, fetchSize);
 
             com.searchforge.rerank.RerankingService.RerankOutcome outcome = null;
             if (rerankRequested) {
                 outcome = rerankingService.rerank(trimmedQuery, hybridResult);
-                HybridSearchResult reranked = outcome.result();
-                List<HybridCandidate> top = reranked.candidates().subList(0, Math.min(limit, reranked.candidates().size()));
-                hybridResult = new HybridSearchResult(reranked.query(), reranked.requestedMode(), reranked.effectiveMode(),
-                        reranked.fallback(), reranked.fallbackReason(), top, reranked.totalHits());
+                hybridResult = outcome.result();
+            }
+            Map<Long, Double> clickBoosts = Map.of();
+            if (feedbackActive) {
+                com.searchforge.feedback.ClickFeedbackService.FeedbackOutcome feedback =
+                        clickFeedbackService.apply(trimmedQuery, hybridResult);
+                hybridResult = feedback.result();
+                clickBoosts = feedback.boosts();
+            }
+            if (hybridResult.candidates().size() > limit) {
+                hybridResult = new HybridSearchResult(hybridResult.query(), hybridResult.requestedMode(),
+                        hybridResult.effectiveMode(), hybridResult.fallback(), hybridResult.fallbackReason(),
+                        hybridResult.candidates().subList(0, limit), hybridResult.totalHits());
             }
 
             long durationMs = (System.nanoTime() - startNs) / 1_000_000;
@@ -191,7 +215,8 @@ public class SearchController {
                     durationMs,
                     explain,
                     highlightTerms,
-                    outcome
+                    outcome,
+                    clickBoosts
             );
             if (rerank) {
                 // Model name when reranking ran, otherwise the reason it was skipped
@@ -320,7 +345,8 @@ public class SearchController {
                                                      long durationMs,
                                                      boolean explain,
                                                      Set<String> highlightTerms,
-                                                     com.searchforge.rerank.RerankingService.RerankOutcome rerankOutcome) {
+                                                     com.searchforge.rerank.RerankingService.RerankOutcome rerankOutcome,
+                                                     Map<Long, Double> clickBoosts) {
         Map<Long, Double> rerankScores = rerankOutcome != null && rerankOutcome.applied()
                 ? rerankOutcome.rerankScores() : Map.of();
         Map<Long, Integer> firstStageRanks = rerankOutcome != null && rerankOutcome.applied()
@@ -403,7 +429,8 @@ public class SearchController {
                     candidate.rrfScore(),
                     rerankScores.containsKey(candidate.docId())
                             ? Math.round(rerankScores.get(candidate.docId()) * 10_000.0) / 10_000.0 : null,
-                    rerankScores.containsKey(candidate.docId()) ? firstStageRanks.get(candidate.docId()) : null
+                    rerankScores.containsKey(candidate.docId()) ? firstStageRanks.get(candidate.docId()) : null,
+                    clickBoosts.get(candidate.docId())
             ));
         }
 

@@ -59,6 +59,7 @@ class FlywayMigrationTest {
             assertTrue(tables.contains("indexed_terms"), "indexed_terms table must exist");
             assertTrue(tables.contains("term_postings"), "term_postings table must exist");
             assertTrue(tables.contains("document_embeddings"), "document_embeddings table must exist");
+            assertTrue(tables.contains("click_events"), "V2 click_events table must exist");
         }
     }
 

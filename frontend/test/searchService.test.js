@@ -174,3 +174,26 @@ test('SearchService - cross-encoder rerank flag and fields', async () => {
   await searchService.search('q', { mode: 'hybrid' });
   assert.equal(capturedConfig.params.rerank, undefined, 'rerank omitted unless requested');
 });
+
+test('SearchService - recordClick posts a keepalive click event and never throws', async () => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { calls.push({ url, init }); return { ok: true }; };
+  try {
+    searchService.recordClick('  zebra fish ', 42, 3);
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0].url.endsWith('/api/v1/feedback/click'));
+    assert.equal(calls[0].init.method, 'POST');
+    assert.equal(calls[0].init.keepalive, true);
+    assert.deepEqual(JSON.parse(calls[0].init.body), { query: 'zebra fish', docId: 42, position: 3 });
+
+    searchService.recordClick('', 42, 3);
+    searchService.recordClick('q', null, 3);
+    assert.equal(calls.length, 1, 'invalid clicks are not sent');
+
+    globalThis.fetch = () => { throw new Error('offline'); };
+    assert.doesNotThrow(() => searchService.recordClick('q', 1, 1));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

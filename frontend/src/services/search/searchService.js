@@ -117,6 +117,29 @@ class SearchService {
   }
 
   /**
+   * Reports that the user opened a result, so the backend can learn which results people prefer for a query.
+   * Fire-and-forget: uses keepalive so the request survives the page navigating away, and never throws.
+   * @param {string} query - The query the result was shown for
+   * @param {number} docId - Clicked document id
+   * @param {number} position - 1-based rank the result was shown at (needed to correct position bias)
+   */
+  recordClick(query, docId, position) {
+    if (!query || !query.trim() || docId == null || !position || typeof fetch !== 'function') {
+      return;
+    }
+    try {
+      fetch(`${apiClient.baseUrl}/api/v1/feedback/click`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: query.trim(), docId, position }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {
+      // Click tracking must never break navigation
+    }
+  }
+
+  /**
    * Cited answer (retrieval-augmented generation) synthesized from the top retrieved documents.
    * Only free-text modes are supported; Boolean modes return null.
    *
@@ -255,6 +278,7 @@ class SearchService {
       rrfScore: hit.rrfScore !== undefined ? hit.rrfScore : null,
       rerankScore: hit.rerankScore !== undefined ? hit.rerankScore : null,
       firstStageRank: hit.firstStageRank !== undefined ? hit.firstStageRank : null,
+      clickBoost: hit.clickBoost !== undefined ? hit.clickBoost : null,
     }));
 
     return {

@@ -604,6 +604,18 @@ Measured on the 48-query graded benchmark (`RerankEvaluationTest`, ONNX embeddin
 
 Reranking puts a relevant page first for every query (MRR 1.000). It costs about 76 ms per query on a laptop CPU, so it is opt-in. Settings live under `search.rerank.*` (`enabled`, `model-path`, `depth`, `max-sequence-length`).
 
+## 👆 Learning From Clicks (position-debiased feedback)
+
+Every time someone opens a result, the UI sends `POST /api/v1/feedback/click` with the query, the document and the rank it was shown at. SearchForge learns from these clicks: results people keep choosing for a query move up for that query.
+
+- **Position-bias correction:** people click top results partly *because* they are on top. Each click is weighted by the inverse probability that its rank was looked at, modelled as `(1/rank)^η` (inverse propensity weighting from unbiased learning-to-rank, Joachims et al. 2017). A click at rank 5 counts five times a click at rank 1. Weights are capped so one deep click cannot dominate.
+- **Confidence, not counts:** a result's boost is `maxBoost · w / (w + m)`, added to its rank discount `1/log2(rank + 1)`. One click moves nothing. About three independent users consistently choosing a lower result lift it to the top.
+- **Recency:** evidence halves every 30 days, so stale preferences fade.
+- **Safe by construction:** clicks only re-order results already retrieved for *that* query; they never inject pages. Clicks are deduplicated per client per hour, rate-limited like search, and must name a real document. With no clicks for a query, ranking is unchanged.
+- **Durable:** clicks are stored in `click_events` (Flyway `V2`) and replayed into the in-memory model at startup. Each boosted hit reports its `clickBoost`, shown in the UI as a "Clicked" badge. `GET /api/v1/feedback/stats` lists totals and the most-clicked queries.
+
+Tune it under `search.feedback.*` (`propensity-exponent`, `half-life-days`, `prior-strength`, `max-boost`, `dedupe-window-minutes`), or turn it off with `SEARCH_FEEDBACK_ENABLED=false`.
+
 ## 💬 Cited Answers (Retrieval-Augmented Generation)
 
 `GET /api/v1/search/answer?q={query}&mode={hybrid|lexical|semantic}&sources={1-10}` returns a short answer above the results, synthesized from the top retrieved documents. Every claim carries an inline `[n]` marker and the exact supporting quote, so answers stay grounded and auditable.
@@ -627,6 +639,8 @@ curl "http://localhost:8080/api/v1/search/answer?q=what+is+machine+learning"
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/search?q={query}&mode={hybrid\|semantic\|lexical}&limit=10&explain={bool}&rerank={bool}` | Multi-modal search: Hybrid RRF (default), Dense Semantic (ONNX), or Lexical (BM25); `rerank=true` adds cross-encoder reranking |
+| `POST` | `/api/v1/feedback/click` | Record a result click `{query, docId, position}` for click-feedback learning (202 Accepted) |
+| `GET` | `/api/v1/feedback/stats` | Click-feedback totals and most-clicked queries |
 | `GET` | `/api/v1/search/semantic?q={query}&limit=10` | Direct dense semantic search endpoint returning cosine similarity scores |
 | `GET` | `/api/v1/search/autocomplete?prefix={prefix}&limit=5` | Real-time prefix autocomplete suggestions ranked by popularity |
 | `GET` | `/api/v1/search/suggest?q={query}` | Damerau-Levenshtein spelling error detection and `didYouMean` suggestions |

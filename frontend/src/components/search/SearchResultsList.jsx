@@ -2,7 +2,7 @@ import React from 'react';
 import SearchResultItem from './SearchResultItem';
 import styles from './SearchResultsList.module.css';
 
-export default function SearchResultsList({ results = [], mode = 'hybrid', onExplain }) {
+export default function SearchResultsList({ results = [], mode = 'hybrid', query = '', onExplain }) {
   if (!results || results.length === 0) {
     return null;
   }
@@ -15,6 +15,7 @@ export default function SearchResultsList({ results = [], mode = 'hybrid', onExp
           result={result}
           rank={result.rank || result.finalRank || index + 1}
           mode={mode}
+          query={query}
           onExplain={onExplain}
         />
       ))}

@@ -240,6 +240,7 @@ export default function SearchPage() {
               <SearchResultsList
                 results={searchData.results}
                 mode={mode}
+                query={query}
               />
               </>
             )}

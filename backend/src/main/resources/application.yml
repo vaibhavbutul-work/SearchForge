@@ -127,3 +127,14 @@ search.rerank:
   depth: 20
   max-sequence-length: 256
   max-passage-chars: 1200
+
+# Click-feedback learning (POST /api/v1/feedback/click)
+search.feedback:
+  enabled: ${SEARCH_FEEDBACK_ENABLED:true}
+  propensity-exponent: 1.0
+  max-click-weight: 10.0
+  half-life-days: 30
+  prior-strength: 8.0
+  max-boost: 1.0
+  lookback-days: 90
+  dedupe-window-minutes: 60

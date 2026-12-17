@@ -51,7 +51,9 @@ public record RankedSearchHitResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL)
         Double rerankScore,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        Integer firstStageRank
+        Integer firstStageRank,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        Double clickBoost
 ) {
     public RankedSearchHitResponse {
         matchedTerms = matchedTerms != null ? List.copyOf(matchedTerms) : List.of();
@@ -83,7 +85,7 @@ public record RankedSearchHitResponse(
             Double bm25Score, Double semanticScore, Integer bm25Rank, Integer semanticRank, Double rrfScore
     ) {
         this(docId, url, title, domain, snippet, highlightedSnippet, score, rank, matchedTerms, explanation,
-                bm25Score, semanticScore, bm25Rank, semanticRank, rrfScore, null, null);
+                bm25Score, semanticScore, bm25Rank, semanticRank, rrfScore, null, null, null);
     }
 
     /**
@@ -102,7 +104,7 @@ public record RankedSearchHitResponse(
             Map<String, TermExplanation> explanation
     ) {
         this(docId, url, title, domain, snippet, highlightedSnippet, score, rank, matchedTerms, explanation,
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -120,6 +122,6 @@ public record RankedSearchHitResponse(
             Map<String, TermExplanation> explanation
     ) {
         this(docId, url, title, domain, snippet, snippet, score, rank, matchedTerms, explanation,
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
     }
 }
