@@ -72,6 +72,12 @@ public class ClaudeAnswerGenerator implements AnswerGenerator {
      * Credentials are detected from the environment. With provider=claude the generator is attempted even
      * without these variables, since the SDK also resolves `ant auth login` profiles.
      */
+    /** Paid API: only used when explicitly selected with provider=claude. */
+    @Override
+    public boolean isFree() {
+        return false;
+    }
+
     @Override
     public boolean isAvailable() {
         return hasEnv("ANTHROPIC_API_KEY") || hasEnv("ANTHROPIC_AUTH_TOKEN");

@@ -8,10 +8,22 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "searchforge.answer")
 public class AnswerProperties {
 
-    /** "auto" (Claude when credentials are present, otherwise extractive), "claude", or "extractive". */
+    /**
+     * "auto" (free only: a running local Ollama, otherwise extractive quotes), "ollama", "extractive",
+     * or "claude" (paid API, only when selected explicitly).
+     */
     private String provider = "auto";
 
-    /** Claude model used for generative answers. */
+    /** Ollama server URL; install from https://ollama.com and run "ollama pull llama3.2:3b". */
+    private String ollamaUrl = "http://localhost:11434";
+
+    /** Local model used through Ollama. Small models such as llama3.2:3b run on a laptop CPU. */
+    private String ollamaModel = "llama3.2:3b";
+
+    /** Generation timeout for Ollama; CPU-only machines can take tens of seconds. */
+    private int ollamaTimeoutSeconds = 90;
+
+    /** Claude model, used only with provider=claude. */
     private String model = "claude-opus-5-5";
 
     /** Reasoning effort for generative answers: low, medium, high, xhigh or max. */
@@ -26,6 +38,12 @@ public class AnswerProperties {
      */
     private int maxSourceChars = 6000;
 
+    public String getOllamaUrl() { return ollamaUrl; }
+    public void setOllamaUrl(String ollamaUrl) { this.ollamaUrl = ollamaUrl; }
+    public String getOllamaModel() { return ollamaModel; }
+    public void setOllamaModel(String ollamaModel) { this.ollamaModel = ollamaModel; }
+    public int getOllamaTimeoutSeconds() { return ollamaTimeoutSeconds; }
+    public void setOllamaTimeoutSeconds(int ollamaTimeoutSeconds) { this.ollamaTimeoutSeconds = ollamaTimeoutSeconds; }
     public String getProvider() { return provider; }
     public void setProvider(String provider) { this.provider = provider; }
     public String getModel() { return model; }

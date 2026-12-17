@@ -112,9 +112,13 @@ logging:
     com.searchforge: ${LOG_LEVEL_APP:INFO}
 
 
-# Cited answers (RAG): "auto" uses Claude when ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN is set, else extractive
+# Cited answers (RAG). "auto" is free-only: a local Ollama model when running, else extractive quotes.
+# "claude" (paid API) is used only when selected explicitly.
 searchforge.answer:
   provider: ${SEARCHFORGE_ANSWER_PROVIDER:auto}
+  ollama-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+  ollama-model: ${SEARCHFORGE_OLLAMA_MODEL:llama3.2:3b}
+  ollama-timeout-seconds: 90
   model: ${SEARCHFORGE_ANSWER_MODEL:claude-opus-5-5}
   effort: ${SEARCHFORGE_ANSWER_EFFORT:medium}
   max-sources: 5

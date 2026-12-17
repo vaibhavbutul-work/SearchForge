@@ -620,10 +620,15 @@ Tune it under `search.feedback.*` (`propensity-exponent`, `half-life-days`, `pri
 
 `GET /api/v1/search/answer?q={query}&mode={hybrid|lexical|semantic}&sources={1-10}` returns a short answer above the results, synthesized from the top retrieved documents. Every claim carries an inline `[n]` marker and the exact supporting quote, so answers stay grounded and auditable.
 
+Everything is **free by default**: no account or API key is needed.
+
 | Provider | When it runs | How citations work |
 | :--- | :--- | :--- |
-| **Claude** (`claude-opus-5-5`) | `ANTHROPIC_API_KEY` is set (or `SEARCHFORGE_ANSWER_PROVIDER=claude`) | Each source is sent as a plain-text document with native citations enabled; cited character spans become `[n]` markers and quotes. Server-side refusal fallbacks are enabled. |
-| **Extractive** (offline) | No credentials, or the generative call fails | Scores sentences by query-term coverage, source rank and position, then stitches the best verbatim sentences together with their source markers. |
+| **Ollama** (local LLM, free) | `auto` uses it whenever Ollama is running with the model pulled | A small open model (default `llama3.2:3b`) runs on your own machine. It is told to answer only from the numbered sources and cite them as `[n]`. Markers that point at sources that don't exist are removed, and each citation is backed by the best-matching sentence from that page. |
+| **Extractive** (offline, free) | Ollama isn't running, or generation fails | Scores sentences by query-term coverage, source rank and position, then stitches the best verbatim sentences together with their source markers. |
+| **Claude** (paid API, optional) | Only with `SEARCHFORGE_ANSWER_PROVIDER=claude` and an API key; `auto` never picks it | Native document citations: cited character spans become `[n]` markers and quotes. |
+
+**Turn on AI-written answers for free:** install [Ollama](https://ollama.com), then run `ollama pull llama3.2:3b`. SearchForge detects it automatically, with no restart needed. On a laptop CPU an answer takes roughly 5–30 seconds. Use `SEARCHFORGE_OLLAMA_MODEL` to try another model (e.g. `qwen2.5:1.5b` for low-RAM machines) and `OLLAMA_BASE_URL` if Ollama runs elsewhere.
 
 Generative failures never break search: the endpoint degrades to the extractive answer and reports `fallback: true` with a reason. The React UI renders the answer in a panel above the results, with hoverable citation markers linking to each source.
 

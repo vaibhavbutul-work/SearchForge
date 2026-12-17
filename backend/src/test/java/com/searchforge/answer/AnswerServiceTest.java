@@ -43,12 +43,17 @@ class AnswerServiceTest {
     }
 
     private static AnswerGenerator generative(boolean available, RuntimeException failure) {
+        return generative("claude", true, available, failure);
+    }
+
+    private static AnswerGenerator generative(String name, boolean free, boolean available, RuntimeException failure) {
         return new AnswerGenerator() {
-            public String name() { return "claude"; }
+            public String name() { return name; }
+            public boolean isFree() { return free; }
             public boolean isAvailable() { return available; }
             public GeneratedAnswer generate(String query, List<AnswerSource> sources) {
                 if (failure != null) throw failure;
-                return new GeneratedAnswer("Generated [1]", List.of(), "claude", "claude-opus-5-5", false, null);
+                return new GeneratedAnswer("Generated [1]", List.of(), name, "model", false, null);
             }
         };
     }
@@ -108,5 +113,29 @@ class AnswerServiceTest {
         AnswerService.AnswerResult result = service.answer("nothing", SearchMode.HYBRID, 5);
         assertTrue(result.sources().isEmpty());
         assertTrue(result.answer().answer().isEmpty());
+    }
+
+    @Test
+    @DisplayName("Auto never selects a paid generator, even when it is configured and available")
+    void autoSkipsPaidGenerators() {
+        AnswerService service = new AnswerService(search, repository,
+                List.of(generative("ollama", true, false, null), generative("claude", false, true, null)),
+                new ExtractiveAnswerGenerator(), properties);
+        assertEquals("extractive", service.answer("bm25 ranking", SearchMode.HYBRID, 5).answer().provider());
+        assertEquals("extractive", service.activeProvider());
+    }
+
+    @Test
+    @DisplayName("Auto prefers the first available free generator; an explicit provider name selects that one")
+    void selection() {
+        List<AnswerGenerator> generators =
+                List.of(generative("ollama", true, true, null), generative("claude", false, true, null));
+        AnswerService service = new AnswerService(search, repository, generators, new ExtractiveAnswerGenerator(), properties);
+        assertEquals("ollama", service.answer("bm25 ranking", SearchMode.HYBRID, 5).answer().provider());
+
+        properties.setProvider("claude");
+        assertEquals("claude", service.answer("bm25 ranking", SearchMode.HYBRID, 5).answer().provider());
+        properties.setProvider("extractive");
+        assertEquals("extractive", service.answer("bm25 ranking", SearchMode.HYBRID, 5).answer().provider());
     }
 }

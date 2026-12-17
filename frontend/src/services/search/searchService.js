@@ -158,7 +158,7 @@ class SearchService {
 
     const response = await apiClient.get('/api/v1/search/answer', {
       params: { q: query.trim(), mode: resolvedMode, sources },
-      timeoutMs: 30000,
+      timeoutMs: 100000, // local Ollama models on CPU can take a while
     });
     return this.normalizeAnswerResponse(response);
   }

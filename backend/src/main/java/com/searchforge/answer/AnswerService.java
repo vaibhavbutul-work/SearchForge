@@ -35,7 +35,7 @@ public class AnswerService {
 
     private final HybridSearchService hybridSearchService;
     private final CrawledDocumentRepository documentRepository;
-    private final AnswerGenerator generativeGenerator;
+    private final List<AnswerGenerator> generativeGenerators;
     private final AnswerGenerator extractiveGenerator;
     private final AnswerProperties properties;
 
@@ -44,9 +44,21 @@ public class AnswerService {
                          AnswerGenerator generativeGenerator,
                          AnswerGenerator extractiveGenerator,
                          AnswerProperties properties) {
+        this(hybridSearchService, documentRepository,
+                generativeGenerator != null ? List.of(generativeGenerator) : List.of(), extractiveGenerator, properties);
+    }
+
+    /**
+     * @param generativeGenerators LLM-backed generators in "auto" preference order; auto skips paid ones
+     */
+    public AnswerService(HybridSearchService hybridSearchService,
+                         CrawledDocumentRepository documentRepository,
+                         List<AnswerGenerator> generativeGenerators,
+                         AnswerGenerator extractiveGenerator,
+                         AnswerProperties properties) {
         this.hybridSearchService = hybridSearchService;
         this.documentRepository = documentRepository;
-        this.generativeGenerator = generativeGenerator;
+        this.generativeGenerators = List.copyOf(generativeGenerators);
         this.extractiveGenerator = extractiveGenerator;
         this.properties = properties;
     }
@@ -65,14 +77,8 @@ public class AnswerService {
     }
 
     private GeneratedAnswer generate(String query, List<AnswerSource> sources) {
-        String provider = properties.getProvider() != null ? properties.getProvider().toLowerCase(Locale.ROOT) : "auto";
-        boolean useGenerative = generativeGenerator != null && switch (provider) {
-            case "claude" -> true;
-            case "extractive" -> false;
-            default -> generativeGenerator.isAvailable();
-        };
-
-        if (!useGenerative) {
+        AnswerGenerator generativeGenerator = selectGenerator();
+        if (generativeGenerator == null) {
             return extractiveGenerator.generate(query, sources);
         }
 
@@ -87,6 +93,29 @@ public class AnswerService {
             return extractiveGenerator.generate(query, sources)
                     .asFallback("Generative answer unavailable: " + ex.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * "extractive" never uses an LLM; a provider name selects that generator explicitly; "auto" picks the first
+     * free generator that is currently available (e.g. a running local Ollama), so nothing paid is ever used
+     * unless asked for by name.
+     */
+    private AnswerGenerator selectGenerator() {
+        String provider = properties.getProvider() != null ? properties.getProvider().toLowerCase(Locale.ROOT).trim() : "auto";
+        if (provider.equals("extractive")) {
+            return null;
+        }
+        if (!provider.equals("auto")) {
+            return generativeGenerators.stream().filter(g -> g.name().equalsIgnoreCase(provider)).findFirst().orElse(null);
+        }
+        return generativeGenerators.stream().filter(AnswerGenerator::isFree).filter(AnswerGenerator::isAvailable)
+                .findFirst().orElse(null);
+    }
+
+    /** Name of the generator "auto"/configured selection would use right now. */
+    public String activeProvider() {
+        AnswerGenerator generator = selectGenerator();
+        return generator != null ? generator.name() : extractiveGenerator.name();
     }
 
     private List<AnswerSource> retrieve(String query, SearchMode mode, int limit) {

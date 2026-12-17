@@ -14,4 +14,9 @@ public interface AnswerGenerator {
     boolean isAvailable();
 
     GeneratedAnswer generate(String query, List<AnswerSource> sources);
+
+    /** Whether using this generator costs nothing. Provider "auto" only ever selects free generators. */
+    default boolean isFree() {
+        return true;
+    }
 }

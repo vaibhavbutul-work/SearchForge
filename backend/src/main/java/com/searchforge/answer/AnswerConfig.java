@@ -6,8 +6,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Wires the cited-answer pipeline. The Anthropic client is created lazily on first generative use,
- * so the application starts normally without credentials.
+ * Wires the cited-answer pipeline. Default answers are free: a local Ollama model when one is running,
+ * otherwise extractive quotes. The paid Claude generator is only used when selected explicitly.
  */
 @Configuration
 public class AnswerConfig {
@@ -23,12 +23,19 @@ public class AnswerConfig {
     }
 
     @Bean
+    public OllamaAnswerGenerator ollamaAnswerGenerator(AnswerProperties properties) {
+        return new OllamaAnswerGenerator(properties);
+    }
+
+    @Bean
     public AnswerService answerService(HybridSearchService hybridSearchService,
                                        CrawledDocumentRepository documentRepository,
+                                       OllamaAnswerGenerator ollamaAnswerGenerator,
                                        ClaudeAnswerGenerator claudeAnswerGenerator,
                                        ExtractiveAnswerGenerator extractiveAnswerGenerator,
                                        AnswerProperties properties) {
+        // "auto" tries these in order but skips paid generators; Claude runs only with provider=claude
         return new AnswerService(hybridSearchService, documentRepository,
-                claudeAnswerGenerator, extractiveAnswerGenerator, properties);
+                java.util.List.of(ollamaAnswerGenerator, claudeAnswerGenerator), extractiveAnswerGenerator, properties);
     }
 }
