@@ -1,25 +1,30 @@
-# Downloads the all-MiniLM-L6-v2 ONNX embedding model used for real semantic search.
-# With semantic.embedding.model-type=auto (the default), the backend picks it up automatically.
+# Downloads the ONNX models used for real semantic search and reranking (~90 MB each):
+#   all-MiniLM-L6-v2       bi-encoder embeddings (semantic.embedding.model-type=auto picks it up)
+#   ms-marco-MiniLM-L-6-v2 cross-encoder for second-stage reranking (?rerank=true)
 param(
-    [string]$Target = (Join-Path $HOME ".cache/searchforge/all-MiniLM-L6-v2.onnx")
+    [string]$Dir = $(if ($env:SEARCHFORGE_MODEL_DIR) { $env:SEARCHFORGE_MODEL_DIR } else { Join-Path $HOME ".cache/searchforge" })
 )
 $ErrorActionPreference = "Stop"
-$ModelUrl = if ($env:SEARCHFORGE_MODEL_URL) { $env:SEARCHFORGE_MODEL_URL } else { "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx" }
+New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 
-if ((Test-Path $Target) -and ((Get-Item $Target).Length -gt 0)) {
-    Write-Host "Model already present: $Target"
-    exit 0
+function Get-OnnxModel([string]$Name, [string]$Url) {
+    $target = Join-Path $Dir $Name
+    if ((Test-Path $target) -and ((Get-Item $target).Length -gt 0)) {
+        Write-Host "Already present: $target"
+        return
+    }
+    Write-Host "Downloading $Name (~90 MB) ..."
+    $part = "$target.part"
+    Invoke-WebRequest -Uri $Url -OutFile $part -UseBasicParsing
+    if ((Get-Item $part).Length -lt 50000000) {
+        Remove-Item $part -Force
+        throw "Download of $Name looks incomplete; aborting."
+    }
+    Move-Item $part $target -Force
 }
 
-New-Item -ItemType Directory -Force -Path (Split-Path $Target) | Out-Null
-Write-Host "Downloading embedding model (~90 MB) to $Target ..."
-$part = "$Target.part"
-Invoke-WebRequest -Uri $ModelUrl -OutFile $part -UseBasicParsing
-
-if ((Get-Item $part).Length -lt 50000000) {
-    Remove-Item $part -Force
-    throw "Download looks incomplete; aborting."
-}
-
-Move-Item $part $Target -Force
-Write-Host "Done. Restart the backend to enable real semantic search."
+$embedUrl = if ($env:SEARCHFORGE_MODEL_URL) { $env:SEARCHFORGE_MODEL_URL } else { "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx" }
+$rerankUrl = if ($env:SEARCHFORGE_RERANK_MODEL_URL) { $env:SEARCHFORGE_RERANK_MODEL_URL } else { "https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2/resolve/main/onnx/model.onnx" }
+Get-OnnxModel "all-MiniLM-L6-v2.onnx" $embedUrl
+Get-OnnxModel "ms-marco-MiniLM-L-6-v2.onnx" $rerankUrl
+Write-Host "Done. Restart the backend to enable real semantic search and reranking."

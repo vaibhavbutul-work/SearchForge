@@ -167,6 +167,11 @@ public class HybridRelevanceEvaluator {
         );
     }
 
+    /** The fully indexed hybrid pipeline over the evaluation corpus, for experiments such as reranking. */
+    public com.searchforge.search.hybrid.HybridSearchService getHybridSearchService() {
+        return hybridSearchService;
+    }
+
     public int getIndexedDocumentCount() {
         return (int) invertedIndex.getDocumentCount();
     }

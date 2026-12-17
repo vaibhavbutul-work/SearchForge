@@ -47,7 +47,11 @@ public record RankedSearchHitResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL)
         Integer semanticRank,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        Double rrfScore
+        Double rrfScore,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        Double rerankScore,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        Integer firstStageRank
 ) {
     public RankedSearchHitResponse {
         matchedTerms = matchedTerms != null ? List.copyOf(matchedTerms) : List.of();
@@ -71,6 +75,18 @@ public record RankedSearchHitResponse(
     }
 
     /**
+     * Constructor for hybrid hits without second-stage reranking fields.
+     */
+    public RankedSearchHitResponse(
+            long docId, String url, String title, String domain, String snippet, String highlightedSnippet,
+            double score, int rank, List<String> matchedTerms, Map<String, TermExplanation> explanation,
+            Double bm25Score, Double semanticScore, Integer bm25Rank, Integer semanticRank, Double rrfScore
+    ) {
+        this(docId, url, title, domain, snippet, highlightedSnippet, score, rank, matchedTerms, explanation,
+                bm25Score, semanticScore, bm25Rank, semanticRank, rrfScore, null, null);
+    }
+
+    /**
      * Backwards-compatible 10-parameter constructor (lexical search without hybrid ranking fields).
      */
     public RankedSearchHitResponse(
@@ -86,7 +102,7 @@ public record RankedSearchHitResponse(
             Map<String, TermExplanation> explanation
     ) {
         this(docId, url, title, domain, snippet, highlightedSnippet, score, rank, matchedTerms, explanation,
-                null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 
     /**
@@ -104,6 +120,6 @@ public record RankedSearchHitResponse(
             Map<String, TermExplanation> explanation
     ) {
         this(docId, url, title, domain, snippet, snippet, score, rank, matchedTerms, explanation,
-                null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 }

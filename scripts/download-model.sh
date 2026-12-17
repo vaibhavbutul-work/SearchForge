@@ -1,26 +1,33 @@
 #!/usr/bin/env sh
-# Downloads the all-MiniLM-L6-v2 ONNX embedding model used for real semantic search.
-# With semantic.embedding.model-type=auto (the default), the backend picks it up automatically.
+# Downloads the ONNX models used for real semantic search and reranking (~90 MB each):
+#   all-MiniLM-L6-v2       bi-encoder embeddings (semantic.embedding.model-type=auto picks it up)
+#   ms-marco-MiniLM-L-6-v2 cross-encoder for second-stage reranking (?rerank=true)
+# Usage: scripts/download-model.sh [target-dir]   (default: ~/.cache/searchforge)
 set -eu
 
-MODEL_URL="${SEARCHFORGE_MODEL_URL:-https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx}"
-TARGET="${1:-$HOME/.cache/searchforge/all-MiniLM-L6-v2.onnx}"
+DIR="${1:-${SEARCHFORGE_MODEL_DIR:-$HOME/.cache/searchforge}}"
+mkdir -p "$DIR"
 
-if [ -s "$TARGET" ]; then
-  echo "Model already present: $TARGET"
-  exit 0
-fi
+fetch() {
+  name="$1"; url="$2"; target="$DIR/$name"
+  if [ -s "$target" ]; then
+    echo "Already present: $target"
+    return 0
+  fi
+  echo "Downloading $name (~90 MB) ..."
+  curl -fSL --retry 3 -o "$target.part" "$url"
+  size=$(wc -c < "$target.part" | tr -d ' ')
+  if [ "$size" -lt 50000000 ]; then
+    rm -f "$target.part"
+    echo "Download of $name looks incomplete ($size bytes); aborting." >&2
+    exit 1
+  fi
+  mv "$target.part" "$target"
+}
 
-mkdir -p "$(dirname "$TARGET")"
-echo "Downloading embedding model (~90 MB) to $TARGET ..."
-curl -fSL --retry 3 -o "$TARGET.part" "$MODEL_URL"
+fetch all-MiniLM-L6-v2.onnx \
+  "${SEARCHFORGE_MODEL_URL:-https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx}"
+fetch ms-marco-MiniLM-L-6-v2.onnx \
+  "${SEARCHFORGE_RERANK_MODEL_URL:-https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2/resolve/main/onnx/model.onnx}"
 
-SIZE=$(wc -c < "$TARGET.part" | tr -d ' ')
-if [ "$SIZE" -lt 50000000 ]; then
-  rm -f "$TARGET.part"
-  echo "Download looks incomplete ($SIZE bytes); aborting." >&2
-  exit 1
-fi
-
-mv "$TARGET.part" "$TARGET"
-echo "Done. Restart the backend to enable real semantic search."
+echo "Done. Restart the backend to enable real semantic search and reranking."

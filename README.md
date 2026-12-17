@@ -583,6 +583,27 @@ Semantic search no longer has to scan every vector. `HnswIndex` implements Malko
 
 ---
 
+## 🎯 Cross-Encoder Reranking (two-stage ranking)
+
+Add `rerank=true` to any lexical, semantic or hybrid search (or tick **Rerank** in the UI). The first stage recalls candidates cheaply; a second stage rescores the top 20 with the `cross-encoder/ms-marco-MiniLM-L-6-v2` model running locally on ONNX Runtime, then reorders them.
+
+- **Why a cross-encoder:** the bi-encoder used for retrieval embeds the query and each page separately. A cross-encoder reads them together as `[CLS] query [SEP] passage [SEP]`, so every query word attends to every page word. That is more accurate, but it needs one model pass per candidate, which is why it only runs on the top few.
+- **Explainable:** each reranked hit carries `rerankScore` and `firstStageRank`, and the UI shows how far each result moved (▲3, ▼1). The response's `reranker` field names the model, or says why reranking was skipped.
+- **Safe by default:** if the model is missing or inference fails, you get the first-stage ranking unchanged. The ONNX session loads lazily on the first rerank request.
+
+Measured on the 48-query graded benchmark (`RerankEvaluationTest`, ONNX embeddings, rerank depth 20):
+
+| Pipeline | NDCG@5 | NDCG@10 | MRR |
+|---|---:|---:|---:|
+| BM25 | 0.899 | 0.909 | 0.969 |
+| BM25 + rerank | 0.911 | 0.919 | 0.979 |
+| Semantic | 0.927 | 0.947 | 0.984 |
+| Semantic + rerank | 0.935 | 0.951 | **1.000** |
+| Hybrid (RRF) | 0.930 | 0.945 | 0.979 |
+| Hybrid + rerank | **0.935** | 0.949 | **1.000** |
+
+Reranking puts a relevant page first for every query (MRR 1.000). It costs about 76 ms per query on a laptop CPU, so it is opt-in. Settings live under `search.rerank.*` (`enabled`, `model-path`, `depth`, `max-sequence-length`).
+
 ## 💬 Cited Answers (Retrieval-Augmented Generation)
 
 `GET /api/v1/search/answer?q={query}&mode={hybrid|lexical|semantic}&sources={1-10}` returns a short answer above the results, synthesized from the top retrieved documents. Every claim carries an inline `[n]` marker and the exact supporting quote, so answers stay grounded and auditable.
@@ -605,7 +626,7 @@ curl "http://localhost:8080/api/v1/search/answer?q=what+is+machine+learning"
 ### 1. Relevance & Hybrid Search Engine (`/api/v1/search`)
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/v1/search?q={query}&mode={hybrid\|semantic\|lexical}&limit=10&explain={bool}` | Multi-modal search: Hybrid RRF (default), Dense Semantic (ONNX), or Lexical (BM25) |
+| `GET` | `/api/v1/search?q={query}&mode={hybrid\|semantic\|lexical}&limit=10&explain={bool}&rerank={bool}` | Multi-modal search: Hybrid RRF (default), Dense Semantic (ONNX), or Lexical (BM25); `rerank=true` adds cross-encoder reranking |
 | `GET` | `/api/v1/search/semantic?q={query}&limit=10` | Direct dense semantic search endpoint returning cosine similarity scores |
 | `GET` | `/api/v1/search/autocomplete?prefix={prefix}&limit=5` | Real-time prefix autocomplete suggestions ranked by popularity |
 | `GET` | `/api/v1/search/suggest?q={query}` | Damerau-Levenshtein spelling error detection and `didYouMean` suggestions |
@@ -802,7 +823,7 @@ Semantic and hybrid modes use the real `all-MiniLM-L6-v2` transformer when its O
 ./scripts/download-model.sh          # macOS / Linux / Git Bash
 # .\scripts\download-model.ps1      # Windows PowerShell
 ```
-The model (~90 MB) is cached at `~/.cache/searchforge/all-MiniLM-L6-v2.onnx`. Production Docker images bake it in at build time.
+The script fetches two models (~90 MB each) into `~/.cache/searchforge/`: the `all-MiniLM-L6-v2` embedding model and the `ms-marco-MiniLM-L-6-v2` cross-encoder used for reranking. Production Docker images bake both in at build time.
 
 ### Option A: Zero-Docker In-Memory Quickstart (Recommended for fast exploration)
 SearchForge includes an in-memory H2 development profile with 24 multi-domain encyclopedia documents auto-seeded on startup.

@@ -152,3 +152,25 @@ test('SearchService - cited answer retrieval and segment parsing', async (t) => 
     assert.equal(await searchService.getAnswer('   '), null);
   });
 });
+
+test('SearchService - cross-encoder rerank flag and fields', async () => {
+  let capturedConfig = {};
+  apiClient.get = async (url, config) => {
+    capturedConfig = config;
+    return {
+      query: 'q',
+      mode: 'hybrid',
+      reranker: 'ms-marco-MiniLM-L-6-v2',
+      results: [{ docId: 7, url: 'https://a.example/x', title: 'X', rank: 1, rerankScore: 8.25, firstStageRank: 4 }],
+    };
+  };
+
+  const res = await searchService.search('q', { mode: 'hybrid', rerank: true });
+  assert.equal(capturedConfig.params.rerank, true);
+  assert.equal(res.reranker, 'ms-marco-MiniLM-L-6-v2');
+  assert.equal(res.results[0].rerankScore, 8.25);
+  assert.equal(res.results[0].firstStageRank, 4);
+
+  await searchService.search('q', { mode: 'hybrid' });
+  assert.equal(capturedConfig.params.rerank, undefined, 'rerank omitted unless requested');
+});

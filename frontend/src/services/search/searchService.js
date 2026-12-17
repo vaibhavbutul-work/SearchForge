@@ -25,20 +25,20 @@ class SearchService {
    * @param {Object} options - Search options { mode, filter, limit, explain }
    * @returns {Promise<Object>} Normalized RankedSearchResponse
    */
-  async search(query, { mode = 'hybrid', filter = '', limit = 10, explain = false } = {}) {
+  async search(query, { mode = 'hybrid', filter = '', limit = 10, explain = false, rerank = false } = {}) {
     switch (mode) {
       case 'boolean':
         return this.searchRankedBoolean(query, { limit, explain });
       case 'filtered':
         return this.searchFiltered(query, filter, { limit, explain });
       case 'semantic':
-        return this.searchFreeText(query, { mode: 'semantic', limit, explain });
+        return this.searchFreeText(query, { mode: 'semantic', limit, explain, rerank });
       case 'lexical':
       case 'ranked':
-        return this.searchFreeText(query, { mode: 'lexical', limit, explain });
+        return this.searchFreeText(query, { mode: 'lexical', limit, explain, rerank });
       case 'hybrid':
       default:
-        return this.searchFreeText(query, { mode: 'hybrid', limit, explain });
+        return this.searchFreeText(query, { mode: 'hybrid', limit, explain, rerank });
     }
   }
 
@@ -50,7 +50,7 @@ class SearchService {
    * @param {Object} options - Search options { mode, limit, explain }
    * @returns {Promise<Object>} Normalized RankedSearchResponse
    */
-  async searchFreeText(query, { mode = 'hybrid', limit = 10, explain = false } = {}) {
+  async searchFreeText(query, { mode = 'hybrid', limit = 10, explain = false, rerank = false } = {}) {
     if (!query || !query.trim()) {
       return this.emptyResponse('');
     }
@@ -61,6 +61,7 @@ class SearchService {
         mode,
         limit,
         explain,
+        ...(rerank ? { rerank: true } : {}),
       },
     });
 
@@ -252,6 +253,8 @@ class SearchService {
       bm25Rank: hit.bm25Rank !== undefined ? hit.bm25Rank : null,
       semanticRank: hit.semanticRank !== undefined ? hit.semanticRank : null,
       rrfScore: hit.rrfScore !== undefined ? hit.rrfScore : null,
+      rerankScore: hit.rerankScore !== undefined ? hit.rerankScore : null,
+      firstStageRank: hit.firstStageRank !== undefined ? hit.firstStageRank : null,
     }));
 
     return {
@@ -263,6 +266,7 @@ class SearchService {
       totalHits: raw.totalHits ?? results.length,
       returnedHits: raw.returnedHits ?? results.length,
       executionTimeMs: raw.executionTimeMs ?? 0,
+      reranker: raw.reranker || null,
       results,
     };
   }

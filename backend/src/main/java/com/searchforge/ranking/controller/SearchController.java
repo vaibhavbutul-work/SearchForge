@@ -58,6 +58,13 @@ public class SearchController {
     private final SynonymExpansionService synonymExpansionService;
     private final SnippetGeneratorService snippetGeneratorService;
     private final HybridSearchService hybridSearchService;
+    private com.searchforge.rerank.RerankingService rerankingService;
+
+    /** Optional second-stage cross-encoder reranker (setter injection keeps existing constructors stable). */
+    @Autowired(required = false)
+    public void setRerankingService(com.searchforge.rerank.RerankingService rerankingService) {
+        this.rerankingService = rerankingService;
+    }
 
     public SearchController(RankedRetrievalEngine rankedRetrievalEngine,
                             RankedBooleanQueryEngine rankedBooleanQueryEngine,
@@ -118,12 +125,20 @@ public class SearchController {
      * Executes free-text search across lexical (BM25), dense semantic, or hybrid (RRF) retrieval modes,
      * enriched with spelling suggestions, synonym expansion, and dynamic snippet generation with highlighting.
      */
+    public ResponseEntity<?> searchFreeText(String query, String modeStr, int limit, boolean explain) {
+        return searchFreeText(query, modeStr, limit, explain, false);
+    }
+
+    /**
+     * With {@code rerank=true}, the top first-stage candidates are rescored by a cross-encoder before truncation.
+     */
     @GetMapping
     public ResponseEntity<?> searchFreeText(
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "mode", defaultValue = "lexical") String modeStr,
             @RequestParam(name = "limit", defaultValue = "10") int limit,
-            @RequestParam(name = "explain", defaultValue = "false") boolean explain) {
+            @RequestParam(name = "explain", defaultValue = "false") boolean explain,
+            @RequestParam(name = "rerank", defaultValue = "false") boolean rerank) {
 
         ResponseEntity<?> validationError = validateQueryParams(query, limit);
         if (validationError != null) {
@@ -153,18 +168,38 @@ public class SearchController {
 
         // 2. Delegate to HybridSearchService if available
         if (hybridSearchService != null) {
-            HybridSearchResult hybridResult = hybridSearchService.search(trimmedQuery, searchMode, limit);
+            boolean rerankRequested = rerank && rerankingService != null;
+            int fetchSize = rerankRequested ? Math.max(limit, rerankingService.depth()) : limit;
+            HybridSearchResult hybridResult = hybridSearchService.search(trimmedQuery, searchMode, fetchSize);
+
+            com.searchforge.rerank.RerankingService.RerankOutcome outcome = null;
+            if (rerankRequested) {
+                outcome = rerankingService.rerank(trimmedQuery, hybridResult);
+                HybridSearchResult reranked = outcome.result();
+                List<HybridCandidate> top = reranked.candidates().subList(0, Math.min(limit, reranked.candidates().size()));
+                hybridResult = new HybridSearchResult(reranked.query(), reranked.requestedMode(), reranked.effectiveMode(),
+                        reranked.fallback(), reranked.fallbackReason(), top, reranked.totalHits());
+            }
+
             long durationMs = (System.nanoTime() - startNs) / 1_000_000;
             Set<String> highlightTerms = extractHighlightTerms(trimmedQuery, didYouMean);
 
-            return ResponseEntity.ok(buildHybridResponse(
+            RankedSearchResponse response = buildHybridResponse(
                     trimmedQuery,
                     hybridResult,
                     didYouMean,
                     durationMs,
                     explain,
-                    highlightTerms
-            ));
+                    highlightTerms,
+                    outcome
+            );
+            if (rerank) {
+                // Model name when reranking ran, otherwise the reason it was skipped
+                String note = outcome == null ? "not applied: reranker not configured"
+                        : outcome.applied() ? outcome.note() : "not applied: " + outcome.note();
+                response = response.withReranker(note);
+            }
+            return ResponseEntity.ok(response);
         }
 
         // Fallback for minimal testing harnesses where HybridSearchService is not wired
@@ -284,7 +319,12 @@ public class SearchController {
                                                      String didYouMean,
                                                      long durationMs,
                                                      boolean explain,
-                                                     Set<String> highlightTerms) {
+                                                     Set<String> highlightTerms,
+                                                     com.searchforge.rerank.RerankingService.RerankOutcome rerankOutcome) {
+        Map<Long, Double> rerankScores = rerankOutcome != null && rerankOutcome.applied()
+                ? rerankOutcome.rerankScores() : Map.of();
+        Map<Long, Integer> firstStageRanks = rerankOutcome != null && rerankOutcome.applied()
+                ? rerankOutcome.firstStageRanks() : Map.of();
         String effectiveModeStr = hybridResult.effectiveMode().name().toLowerCase(Locale.ROOT);
         Boolean fallbackFlag = hybridResult.fallback() ? Boolean.TRUE : null;
         String fallbackReason = hybridResult.fallbackReason();
@@ -360,7 +400,10 @@ public class SearchController {
                     candidate.semanticScore(),
                     candidate.bm25Rank(),
                     candidate.semanticRank(),
-                    candidate.rrfScore()
+                    candidate.rrfScore(),
+                    rerankScores.containsKey(candidate.docId())
+                            ? Math.round(rerankScores.get(candidate.docId()) * 10_000.0) / 10_000.0 : null,
+                    rerankScores.containsKey(candidate.docId()) ? firstStageRanks.get(candidate.docId()) : null
             ));
         }
 

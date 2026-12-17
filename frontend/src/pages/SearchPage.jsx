@@ -26,6 +26,8 @@ export default function SearchPage() {
   const filter = searchParams.get('filter') || '';
   const parsedLimit = parseInt(searchParams.get('limit') || '10', 10);
   const limit = Number.isInteger(parsedLimit) && parsedLimit >= 1 && parsedLimit <= 100 ? parsedLimit : 10;
+  // Second-stage cross-encoder reranking (?rerank=1), kept in the URL so shared links reproduce the ranking
+  const rerank = searchParams.get('rerank') === '1';
 
   // Backend response state
   const [searchData, setSearchData] = useState({
@@ -41,7 +43,7 @@ export default function SearchPage() {
   const [error, setError] = useState(null);
 
   // Updates URL parameters preserving shareable state across refreshes
-  const updateUrlParams = useCallback((newQuery, newMode, newFilter, newLimit) => {
+  const updateUrlParams = useCallback((newQuery, newMode, newFilter, newLimit, newRerank) => {
     const params = new URLSearchParams();
     if (newQuery && newQuery.trim()) {
       params.set('q', newQuery.trim());
@@ -56,13 +58,17 @@ export default function SearchPage() {
     if (resolvedLimit && resolvedLimit !== 10) {
       params.set('limit', resolvedLimit.toString());
     }
+    const resolvedRerank = newRerank !== undefined ? newRerank : rerank;
+    if (resolvedRerank && newMode !== 'filtered') {
+      params.set('rerank', '1');
+    }
 
     const queryString = params.toString();
     navigate(queryString ? `/search?${queryString}` : '/search');
-  }, [navigate, limit]);
+  }, [navigate, limit, rerank]);
 
   // Execute search via searchService
-  const executeSearch = useCallback(async (searchQuery, searchMode, searchFilter, searchLimit) => {
+  const executeSearch = useCallback(async (searchQuery, searchMode, searchFilter, searchLimit, searchRerank = false) => {
     if (!searchQuery || !searchQuery.trim()) {
       setSearchData({
         totalHits: 0,
@@ -96,6 +102,7 @@ export default function SearchPage() {
         filter: searchFilter ? searchFilter.trim() : '',
         limit: searchLimit,
         explain: true,
+        rerank: searchRerank,
       });
 
       setSearchData({
@@ -105,6 +112,7 @@ export default function SearchPage() {
         fallback: response.fallback,
         fallbackReason: response.fallbackReason,
         didYouMean: response.didYouMean,
+        reranker: response.reranker,
         results: response.results,
       });
     } catch (err) {
@@ -115,8 +123,8 @@ export default function SearchPage() {
   }, [addSearch]);
 
   useEffect(() => {
-    executeSearch(query, mode, filter, limit);
-  }, [query, mode, filter, limit, executeSearch]);
+    executeSearch(query, mode, filter, limit, rerank);
+  }, [query, mode, filter, limit, rerank, executeSearch]);
 
   const handleQuerySubmit = (newQuery) => {
     updateUrlParams(newQuery, mode, filter, limit);
@@ -169,8 +177,27 @@ export default function SearchPage() {
               limit={limit}
               onLimitChange={handleLimitChange}
             />
+            {mode !== 'filtered' && (
+              <label
+                className={styles.rerankToggle}
+                title="Rescore the top 20 results with a cross-encoder model that reads the query and each page together"
+              >
+                <input
+                  type="checkbox"
+                  checked={rerank}
+                  onChange={(e) => updateUrlParams(query, mode, filter, limit, e.target.checked)}
+                />
+                Rerank
+              </label>
+            )}
           </div>
         </div>
+
+        {rerank && searchData.reranker && searchData.reranker.startsWith('not applied') && (
+          <p className={styles.rerankNote} role="status">
+            Reranking was skipped ({searchData.reranker.replace('not applied: ', '')}). Showing first-stage ranking.
+          </p>
+        )}
 
         {/* Fallback Graceful Degradation Banner */}
         {searchData.fallback && (
@@ -197,7 +224,7 @@ export default function SearchPage() {
           <div className={styles.resultsArea}>
             <SearchErrorState
               message={error}
-              onRetry={() => executeSearch(query, mode, filter, limit)}
+              onRetry={() => executeSearch(query, mode, filter, limit, rerank)}
             />
           </div>
         )}

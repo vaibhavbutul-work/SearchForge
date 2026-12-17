@@ -27,6 +27,8 @@ export default function SearchResultItem({
     bm25Rank = null,
     semanticRank = null,
     rrfScore = null,
+    rerankScore = null,
+    firstStageRank = null,
   } = result || {};
 
   const effectiveId = docId ?? documentId;
@@ -98,6 +100,21 @@ export default function SearchResultItem({
 
       <div className={styles.metadataBar}>
         <span className={styles.rankBadge}>#{rank}</span>
+
+        {/* Second-stage cross-encoder reranking: score and movement from the first-stage rank */}
+        {rerankScore != null && (
+          <span
+            className={styles.rerankBadge}
+            title={`Cross-encoder relevance logit. First-stage rank #${firstStageRank ?? '-'}`}
+          >
+            Rerank: {Number(rerankScore).toFixed(2)}
+            {firstStageRank != null && firstStageRank !== rank && (
+              <span className={firstStageRank > rank ? styles.moveUp : styles.moveDown}>
+                {' '}{firstStageRank > rank ? '▲' : '▼'}{Math.abs(firstStageRank - rank)}
+              </span>
+            )}
+          </span>
+        )}
 
         {/* Multi-Modal Hybrid Badges */}
         {rrfScore != null && (

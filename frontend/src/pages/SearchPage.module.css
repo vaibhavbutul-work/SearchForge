@@ -114,3 +114,19 @@
     flex-wrap: wrap;
   }
 }
+
+.rerankToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-text-secondary, #4b5563);
+  cursor: pointer;
+  user-select: none;
+}
+
+.rerankNote {
+  margin: 0 0 var(--space-3, 12px);
+  font-size: 13px;
+  color: var(--color-text-secondary, #6b7280);
+}

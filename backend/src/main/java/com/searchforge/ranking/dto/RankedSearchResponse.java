@@ -30,10 +30,37 @@ public record RankedSearchResponse(
         Boolean fallback,
         @JsonInclude(JsonInclude.Include.NON_NULL)
         String fallbackReason,
-        List<RankedSearchHitResponse> results
+        List<RankedSearchHitResponse> results,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        String reranker
 ) {
     public RankedSearchResponse {
         results = results != null ? List.copyOf(results) : List.of();
+    }
+
+    /**
+     * Constructor without second-stage reranking metadata.
+     */
+    public RankedSearchResponse(
+            String query,
+            String mode,
+            String didYouMean,
+            int totalHits,
+            int returnedHits,
+            long executionTimeMs,
+            Boolean fallback,
+            String fallbackReason,
+            List<RankedSearchHitResponse> results
+    ) {
+        this(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs, fallback, fallbackReason, results, null);
+    }
+
+    /**
+     * Returns a copy annotated with the reranker outcome (model name, or why reranking did not run).
+     */
+    public RankedSearchResponse withReranker(String rerankerNote) {
+        return new RankedSearchResponse(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs,
+                fallback, fallbackReason, results, rerankerNote);
     }
 
     /**

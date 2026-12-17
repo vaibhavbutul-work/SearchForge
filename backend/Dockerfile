@@ -35,10 +35,14 @@ WORKDIR /app
 # Build with --build-arg DOWNLOAD_MODEL=false to skip (the model must then be provided via the volume).
 ARG DOWNLOAD_MODEL=true
 ARG MODEL_URL=https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx
+# Cross-encoder for optional second-stage reranking (?rerank=true); reranking is skipped if it is absent
+ARG RERANK_MODEL_URL=https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2/resolve/main/onnx/model.onnx
 RUN mkdir -p /app/models \
     && if [ "$DOWNLOAD_MODEL" = "true" ]; then \
          curl -fSL --retry 3 -o /app/models/all-MiniLM-L6-v2.onnx "$MODEL_URL" \
-         && test "$(wc -c < /app/models/all-MiniLM-L6-v2.onnx)" -gt 50000000; \
+         && test "$(wc -c < /app/models/all-MiniLM-L6-v2.onnx)" -gt 50000000 \
+         && curl -fSL --retry 3 -o /app/models/ms-marco-MiniLM-L-6-v2.onnx "$RERANK_MODEL_URL" \
+         && test "$(wc -c < /app/models/ms-marco-MiniLM-L-6-v2.onnx)" -gt 50000000; \
        fi \
     && chown -R searchforge:searchforge /app
 

@@ -119,3 +119,11 @@ searchforge.answer:
   effort: ${SEARCHFORGE_ANSWER_EFFORT:medium}
   max-sources: 5
   max-source-chars: 6000
+
+# Second-stage cross-encoder reranking (GET /api/v1/search?...&rerank=true)
+search.rerank:
+  enabled: ${SEARCH_RERANK_ENABLED:true}
+  model-path: ${SEARCHFORGE_RERANK_MODEL_PATH:}
+  depth: 20
+  max-sequence-length: 256
+  max-passage-chars: 1200
