@@ -20,6 +20,7 @@ public class InMemoryVectorStorage implements VectorStorage {
 
     private final int dimensions;
     private final ConcurrentHashMap<Long, DocumentVector> vectorMap = new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong version = new java.util.concurrent.atomic.AtomicLong();
 
     public InMemoryVectorStorage() {
         this(DEFAULT_DIMENSIONS);
@@ -64,6 +65,7 @@ public class InMemoryVectorStorage implements VectorStorage {
                 : new DocumentVector(documentVector.getDocumentId(), VectorMath.normalize(documentVector.getValues()));
 
         vectorMap.put(toStore.getDocumentId(), toStore);
+        version.incrementAndGet();
     }
 
     @Override
@@ -79,7 +81,9 @@ public class InMemoryVectorStorage implements VectorStorage {
                 ? documentVector
                 : new DocumentVector(documentVector.getDocumentId(), VectorMath.normalize(documentVector.getValues()));
 
-        return Optional.ofNullable(vectorMap.put(toStore.getDocumentId(), toStore));
+        Optional<DocumentVector> previous = Optional.ofNullable(vectorMap.put(toStore.getDocumentId(), toStore));
+        version.incrementAndGet();
+        return previous;
     }
 
     @Override
@@ -95,10 +99,13 @@ public class InMemoryVectorStorage implements VectorStorage {
                 ? newVector
                 : new DocumentVector(newVector.getDocumentId(), VectorMath.normalize(newVector.getValues()));
 
-        if (expectedOld == null) {
-            return vectorMap.putIfAbsent(documentId, toStore) == null;
+        boolean changed = expectedOld == null
+                ? vectorMap.putIfAbsent(documentId, toStore) == null
+                : vectorMap.replace(documentId, expectedOld, toStore);
+        if (changed) {
+            version.incrementAndGet();
         }
-        return vectorMap.replace(documentId, expectedOld, toStore);
+        return changed;
     }
 
     @Override
@@ -113,12 +120,22 @@ public class InMemoryVectorStorage implements VectorStorage {
 
     @Override
     public boolean remove(long documentId) {
-        return vectorMap.remove(documentId) != null;
+        boolean removed = vectorMap.remove(documentId) != null;
+        if (removed) {
+            version.incrementAndGet();
+        }
+        return removed;
     }
 
     @Override
     public void clear() {
         vectorMap.clear();
+        version.incrementAndGet();
+    }
+
+    @Override
+    public long version() {
+        return version.get();
     }
 
     @Override

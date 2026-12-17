@@ -84,4 +84,12 @@ public interface VectorStorage {
         java.util.Objects.requireNonNull(consumer, "Consumer cannot be null");
         getAllVectors().forEach(consumer);
     }
+
+    /**
+     * Monotonic modification counter, incremented on every successful mutation. Derived indexes (e.g. HNSW)
+     * compare it to detect changes cheaply. Implementations that do not track changes return -1.
+     */
+    default long version() {
+        return -1;
+    }
 }

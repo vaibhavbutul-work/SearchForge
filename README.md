@@ -570,6 +570,19 @@ SearchForge includes a decoupled, modern search interface built in React 18 and 
 
 ---
 
+## 🕸️ HNSW Approximate Nearest-Neighbour Index (from scratch)
+
+Semantic search no longer has to scan every vector. `HnswIndex` implements Malkov & Yashunin's HNSW graph from scratch: random skip-list-style layers, greedy descent, best-first beam search, and the diversity heuristic for neighbour selection, with tombstone deletes and concurrent reads.
+
+| 50,000 vectors × 384-D (embedding-like data) | Exact scan | HNSW (`ef = 64`) |
+| :--- | ---: | ---: |
+| Median query latency | 48.3 ms | **0.29 ms (166× faster)** |
+| Recall@10 | 1.000 | **1.000** |
+
+`semantic.vector.index=auto` (default) uses exact search for small collections and HNSW above 5,000 vectors. Full methodology, the recall/latency curve across `ef`, and a worst-case dataset where approximate search breaks down are in [docs/evaluation/HNSW_EVALUATION.md](docs/evaluation/HNSW_EVALUATION.md).
+
+---
+
 ## 💬 Cited Answers (Retrieval-Augmented Generation)
 
 `GET /api/v1/search/answer?q={query}&mode={hybrid|lexical|semantic}&sources={1-10}` returns a short answer above the results, synthesized from the top retrieved documents. Every claim carries an inline `[n]` marker and the exact supporting quote, so answers stay grounded and auditable.

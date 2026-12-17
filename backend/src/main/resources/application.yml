@@ -98,6 +98,13 @@ semantic:
     model-type: ${SEMANTIC_EMBEDDING_MODEL_TYPE:auto}
     onnx-model-path: ${SEARCHFORGE_MODEL_PATH:}
     allow-fallback-to-deterministic: ${SEMANTIC_EMBEDDING_ALLOW_FALLBACK:true}
+  vector:
+    # auto: exact scan below auto-threshold vectors, HNSW graph above | exact | hnsw
+    index: ${SEMANTIC_VECTOR_INDEX:auto}
+    auto-threshold: 5000
+    m: 16
+    ef-construction: 200
+    ef-search: 100
 
 logging:
   level:
