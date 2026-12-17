@@ -116,6 +116,70 @@ class SearchService {
   }
 
   /**
+   * Cited answer (retrieval-augmented generation) synthesized from the top retrieved documents.
+   * Only free-text modes are supported; Boolean modes return null.
+   *
+   * @param {string} query - Free-text query
+   * @param {Object} options - { mode, sources }
+   * @returns {Promise<Object|null>} Normalized answer { answer, segments, citations, sources, provider, ... }
+   */
+  async getAnswer(query, { mode = 'hybrid', sources = 5 } = {}) {
+    if (!query || !query.trim()) {
+      return null;
+    }
+    const resolvedMode = mode === 'ranked' ? 'lexical' : mode;
+    if (!['hybrid', 'lexical', 'semantic'].includes(resolvedMode)) {
+      return null;
+    }
+
+    const response = await apiClient.get('/api/v1/search/answer', {
+      params: { q: query.trim(), mode: resolvedMode, sources },
+      timeoutMs: 30000,
+    });
+    return this.normalizeAnswerResponse(response);
+  }
+
+  /**
+   * Normalizes the answer payload and splits the answer text into plain-text and citation-marker segments,
+   * so the UI can render [n] markers as links without injecting HTML.
+   */
+  normalizeAnswerResponse(response) {
+    const data = response || {};
+    const answer = typeof data.answer === 'string' ? data.answer : '';
+    const sources = Array.isArray(data.sources) ? data.sources : [];
+    const citations = Array.isArray(data.citations) ? data.citations : [];
+
+    const segments = [];
+    const markerPattern = /\[(\d+)\]/g;
+    let lastIndex = 0;
+    let match;
+    while ((match = markerPattern.exec(answer)) !== null) {
+      if (match.index > lastIndex) {
+        segments.push({ type: 'text', text: answer.slice(lastIndex, match.index) });
+      }
+      segments.push({ type: 'cite', index: Number(match[1]) });
+      lastIndex = match.index + match[0].length;
+    }
+    if (lastIndex < answer.length) {
+      segments.push({ type: 'text', text: answer.slice(lastIndex) });
+    }
+
+    return {
+      query: data.query || '',
+      answer,
+      hasAnswer: Boolean(data.hasAnswer ?? answer.trim()),
+      segments,
+      citations,
+      sources,
+      provider: data.provider || 'extractive',
+      model: data.model || null,
+      fallback: Boolean(data.fallback),
+      fallbackReason: data.fallbackReason || null,
+      latencyMs: Number(data.latencyMs) || 0,
+    };
+  }
+
+  /**
    * Prefix autocomplete suggestions ranked by corpus popularity.
    *
    * @param {string} prefix - Incomplete term prefix

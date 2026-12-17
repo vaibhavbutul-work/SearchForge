@@ -570,6 +570,23 @@ SearchForge includes a decoupled, modern search interface built in React 18 and 
 
 ---
 
+## 💬 Cited Answers (Retrieval-Augmented Generation)
+
+`GET /api/v1/search/answer?q={query}&mode={hybrid|lexical|semantic}&sources={1-10}` returns a short answer above the results, synthesized from the top retrieved documents. Every claim carries an inline `[n]` marker and the exact supporting quote, so answers stay grounded and auditable.
+
+| Provider | When it runs | How citations work |
+| :--- | :--- | :--- |
+| **Claude** (`claude-opus-5-5`) | `ANTHROPIC_API_KEY` is set (or `SEARCHFORGE_ANSWER_PROVIDER=claude`) | Each source is sent as a plain-text document with native citations enabled; cited character spans become `[n]` markers and quotes. Server-side refusal fallbacks are enabled. |
+| **Extractive** (offline) | No credentials, or the generative call fails | Scores sentences by query-term coverage, source rank and position, then stitches the best verbatim sentences together with their source markers. |
+
+Generative failures never break search: the endpoint degrades to the extractive answer and reports `fallback: true` with a reason. The React UI renders the answer in a panel above the results, with hoverable citation markers linking to each source.
+
+```bash
+curl "http://localhost:8080/api/v1/search/answer?q=what+is+machine+learning"
+```
+
+---
+
 ## 📡 REST API Reference
 
 ### 1. Relevance & Hybrid Search Engine (`/api/v1/search`)

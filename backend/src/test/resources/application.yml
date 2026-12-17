@@ -55,3 +55,7 @@ searchforge:
 semantic:
   embedding:
     model-type: deterministic
+
+# Never call external LLM APIs from the test suite, even if credentials are present locally
+searchforge.answer:
+  provider: extractive

@@ -70,6 +70,13 @@
             <version>1.18.3</version>
         </dependency>
 
+        <!-- Anthropic Claude SDK: generative answers with citations (RAG) -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>3.19.0</version>
+        </dependency>
+
         <!-- Testing: JUnit, Mockito, Spring Boot Test -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

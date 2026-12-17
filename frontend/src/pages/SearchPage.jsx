@@ -8,6 +8,7 @@ import SearchResultsList from '../components/search/SearchResultsList';
 import SearchLoadingState from '../components/search/SearchLoadingState';
 import SearchEmptyState from '../components/search/SearchEmptyState';
 import SearchErrorState from '../components/search/SearchErrorState';
+import AnswerPanel from '../components/search/AnswerPanel';
 import searchService from '../services/search/searchService';
 import { useSearchHistory } from '../hooks/useSearchHistory';
 import styles from './SearchPage.module.css';
@@ -207,10 +208,13 @@ export default function SearchPage() {
             {searchData.results.length === 0 ? (
               <SearchEmptyState query={query} />
             ) : (
+              <>
+              <AnswerPanel query={query} mode={mode} />
               <SearchResultsList
                 results={searchData.results}
                 mode={mode}
               />
+              </>
             )}
           </div>
         )}

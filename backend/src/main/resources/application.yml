@@ -104,3 +104,11 @@ logging:
     root: ${LOG_LEVEL_ROOT:INFO}
     com.searchforge: ${LOG_LEVEL_APP:INFO}
 
+
+# Cited answers (RAG): "auto" uses Claude when ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN is set, else extractive
+searchforge.answer:
+  provider: ${SEARCHFORGE_ANSWER_PROVIDER:auto}
+  model: ${SEARCHFORGE_ANSWER_MODEL:claude-opus-5-5}
+  effort: ${SEARCHFORGE_ANSWER_EFFORT:medium}
+  max-sources: 5
+  max-source-chars: 6000

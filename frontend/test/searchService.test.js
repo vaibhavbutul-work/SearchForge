@@ -114,3 +114,41 @@ test('SearchService - search mode routing and API parameters', async (t) => {
     assert.equal(res.results.length, 0);
   });
 });
+
+test('SearchService - cited answer retrieval and segment parsing', async (t) => {
+  let capturedUrl = '';
+  let capturedConfig = {};
+  apiClient.get = async (url, config) => {
+    capturedUrl = url;
+    capturedConfig = config;
+    return {
+      query: 'bm25',
+      answer: 'BM25 ranks documents [1] using term saturation [2].',
+      hasAnswer: true,
+      provider: 'extractive',
+      citations: [{ sourceIndex: 1, docId: 7, title: 'A', url: 'https://a', quote: 'q1' }],
+      sources: [{ index: 1, docId: 7, title: 'A', url: 'https://a' }, { index: 2, docId: 8, title: 'B', url: 'https://b' }],
+      latencyMs: 12,
+    };
+  };
+
+  await t.test('calls /api/v1/search/answer with mode and sources', async () => {
+    await searchService.getAnswer('bm25', { mode: 'lexical', sources: 3 });
+    assert.equal(capturedUrl, '/api/v1/search/answer');
+    assert.equal(capturedConfig.params.mode, 'lexical');
+    assert.equal(capturedConfig.params.sources, 3);
+  });
+
+  await t.test('splits answer into text and citation segments', async () => {
+    const answer = await searchService.getAnswer('bm25');
+    assert.deepEqual(answer.segments.filter((s) => s.type === 'cite').map((s) => s.index), [1, 2]);
+    assert.equal(answer.segments.filter((s) => s.type === 'text').map((s) => s.text).join(''),
+      'BM25 ranks documents  using term saturation .');
+    assert.equal(answer.hasAnswer, true);
+  });
+
+  await t.test('returns null for boolean modes and empty queries', async () => {
+    assert.equal(await searchService.getAnswer('java AND threads', { mode: 'boolean' }), null);
+    assert.equal(await searchService.getAnswer('   '), null);
+  });
+});
