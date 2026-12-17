@@ -18,9 +18,11 @@ public class EmbeddingProperties {
     private boolean enabled = true;
 
     /**
-     * Model implementation type: "onnx" (real transformer inference) or "deterministic" (offline testing).
+     * Model implementation type:
+     * "auto" (default: real ONNX transformer if a model file is found, otherwise deterministic fallback),
+     * "onnx" (require real transformer inference) or "deterministic" (hermetic offline testing).
      */
-    private String modelType = "deterministic";
+    private String modelType = "auto";
 
     /**
      * Model name identifier.
@@ -85,6 +87,11 @@ public class EmbeddingProperties {
         String envVar = System.getenv("SEARCHFORGE_MODEL_PATH");
         if (envVar != null && !envVar.isBlank()) {
             return envVar.trim();
+        }
+        for (String candidate : defaultModelLocations()) {
+            if (new File(candidate).isFile()) {
+                return candidate;
+            }
         }
         return "";
     }
@@ -175,5 +182,18 @@ public class EmbeddingProperties {
 
     public void setAllowFallbackToDeterministic(boolean allowFallbackToDeterministic) {
         this.allowFallbackToDeterministic = allowFallbackToDeterministic;
+    }
+
+    /**
+     * Well-known locations probed when no explicit model path is configured:
+     * the shared download cache used by {@code scripts/download-model} and CI, and a project-local models folder.
+     */
+    public static java.util.List<String> defaultModelLocations() {
+        String fileName = "all-MiniLM-L6-v2.onnx";
+        return java.util.List.of(
+                System.getProperty("user.home") + File.separator + ".cache" + File.separator + "searchforge" + File.separator + fileName,
+                "models" + File.separator + fileName,
+                ".." + File.separator + "models" + File.separator + fileName
+        );
     }
 }

@@ -765,13 +765,22 @@ SearchForge includes **719 hermetic automated tests (706 Backend + 13 Frontend)*
 - **Docker & Docker Compose** (optional for PostgreSQL 16 container, or run zero-Docker via H2 `dev` profile)
 - **Maven Wrapper:** Included (`mvnw` / `mvnw.cmd`)
 
+### Enable Real Semantic Search (optional, recommended)
+Semantic and hybrid modes use the real `all-MiniLM-L6-v2` transformer when its ONNX file is present. The default `model-type: auto` picks it up automatically; without it, SearchForge falls back to deterministic hash vectors and logs a warning.
+
+```bash
+./scripts/download-model.sh          # macOS / Linux / Git Bash
+# .\scripts\download-model.ps1      # Windows PowerShell
+```
+The model (~90 MB) is cached at `~/.cache/searchforge/all-MiniLM-L6-v2.onnx`. Production Docker images bake it in at build time.
+
 ### Option A: Zero-Docker In-Memory Quickstart (Recommended for fast exploration)
 SearchForge includes an in-memory H2 development profile with 24 multi-domain encyclopedia documents auto-seeded on startup.
 
 ```bash
 cd backend
 
-# Run all 644 backend tests in-memory
+# Run the full backend test suite in-memory
 ./mvnw test
 
 # Launch the server with the dev profile (H2 in-memory DB)

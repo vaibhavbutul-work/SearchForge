@@ -50,3 +50,8 @@ searchforge:
       enabled: false
 
 
+
+# Keep the test suite hermetic and fast regardless of a locally cached ONNX model
+semantic:
+  embedding:
+    model-type: deterministic

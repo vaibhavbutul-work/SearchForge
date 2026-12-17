@@ -30,8 +30,17 @@ RUN groupadd --gid 1001 searchforge \
 
 WORKDIR /app
 
-# Prepare ONNX model directory owned by non-root user
-RUN mkdir -p /app/models && chown -R searchforge:searchforge /app
+# Bake the ONNX embedding model into the image so the prod profile (model-type=onnx, no fallback)
+# starts with real semantic search. The named volume mounted at /app/models is seeded from this on first use.
+# Build with --build-arg DOWNLOAD_MODEL=false to skip (the model must then be provided via the volume).
+ARG DOWNLOAD_MODEL=true
+ARG MODEL_URL=https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx
+RUN mkdir -p /app/models \
+    && if [ "$DOWNLOAD_MODEL" = "true" ]; then \
+         curl -fSL --retry 3 -o /app/models/all-MiniLM-L6-v2.onnx "$MODEL_URL" \
+         && test "$(wc -c < /app/models/all-MiniLM-L6-v2.onnx)" -gt 50000000; \
+       fi \
+    && chown -R searchforge:searchforge /app
 
 # Copy compiled fat-JAR from builder stage
 COPY --from=builder --chown=searchforge:searchforge /build/target/*.jar /app/searchforge.jar

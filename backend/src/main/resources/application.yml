@@ -95,7 +95,7 @@ searchforge:
 semantic:
   embedding:
     enabled: true
-    model-type: ${SEMANTIC_EMBEDDING_MODEL_TYPE:deterministic}
+    model-type: ${SEMANTIC_EMBEDDING_MODEL_TYPE:auto}
     onnx-model-path: ${SEARCHFORGE_MODEL_PATH:}
     allow-fallback-to-deterministic: ${SEMANTIC_EMBEDDING_ALLOW_FALLBACK:true}
 

@@ -13,6 +13,7 @@ class EmbeddingConfigTest {
     @DisplayName("Should default to DeterministicEmbeddingModel when modelType is deterministic")
     void testDefaultConfiguration() {
         EmbeddingProperties properties = new EmbeddingProperties();
+        properties.setModelType("deterministic");
         EmbeddingConfig config = new EmbeddingConfig(properties);
 
         EmbeddingModel model = config.embeddingModel();
@@ -26,13 +27,56 @@ class EmbeddingConfigTest {
     void testOnnxFallbackOnMissingPath() {
         EmbeddingProperties properties = new EmbeddingProperties();
         properties.setModelType("onnx");
-        properties.setOnnxModelPath(""); // empty path
+        properties.setOnnxModelPath("does-not-exist/missing-model.onnx");
 
         EmbeddingConfig config = new EmbeddingConfig(properties);
         EmbeddingModel model = config.embeddingModel();
 
         assertNotNull(model);
         assertInstanceOf(DeterministicEmbeddingModel.class, model);
+    }
+
+    @Test
+    @DisplayName("Auto mode is the default and degrades to deterministic when no model file exists")
+    void testAutoModeFallsBackWhenModelMissing() {
+        EmbeddingProperties properties = new EmbeddingProperties();
+        assertEquals("auto", properties.getModelType());
+        properties.setOnnxModelPath("does-not-exist/missing-model.onnx");
+        properties.setAllowFallbackToDeterministic(false); // auto mode must still degrade safely
+
+        EmbeddingModel model = new EmbeddingConfig(properties).embeddingModel();
+        assertInstanceOf(DeterministicEmbeddingModel.class, model);
+    }
+
+    @Test
+    @DisplayName("Explicit onnx mode without fallback fails fast when the model file is missing")
+    void testStrictOnnxModeFailsFast() {
+        EmbeddingProperties properties = new EmbeddingProperties();
+        properties.setModelType("onnx");
+        properties.setOnnxModelPath("does-not-exist/missing-model.onnx");
+        properties.setAllowFallbackToDeterministic(false);
+
+        assertThrows(ModelInitializationException.class, () -> new EmbeddingConfig(properties).embeddingModel());
+    }
+
+    @Test
+    @DisplayName("Auto mode picks up a real ONNX model from the default download cache when present")
+    void testAutoModeUsesCachedOnnxModel() {
+        String cached = EmbeddingProperties.defaultModelLocations().get(0);
+        org.junit.jupiter.api.Assumptions.assumeTrue(new java.io.File(cached).isFile(),
+                "ONNX model not downloaded; run scripts/download-model");
+
+        EmbeddingProperties properties = new EmbeddingProperties();
+        EmbeddingModel model = new EmbeddingConfig(properties).embeddingModel();
+        try {
+            assertInstanceOf(OnnxEmbeddingModel.class, model);
+            float[] vector = model.embed("dependency injection in spring");
+            assertEquals(384, vector.length);
+        } finally {
+            if (model instanceof AutoCloseable closeable) {
+                try { closeable.close(); } catch (Exception ignored) { }
+            }
+        }
     }
 
     @Test
