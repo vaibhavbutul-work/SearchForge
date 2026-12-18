@@ -64,6 +64,36 @@ class FlywayMigrationTest {
     }
 
     @Test
+    @DisplayName("Dev profile builds its schema with Flyway only and Hibernate validates it (no ddl-auto=update)")
+    void devProfileUsesFlywayAndValidate() throws Exception {
+        SpringApplication app = new SpringApplication(com.searchforge.SearchForgeApplication.class);
+        app.setAdditionalProfiles("dev");
+
+        try (ConfigurableApplicationContext ctx = app.run(
+                "--SERVER_PORT=0",
+                "--spring.datasource.url=jdbc:h2:mem:flyway_dev_validate;DB_CLOSE_DELAY=-1;MODE=PostgreSQL",
+                "--SEMANTIC_EMBEDDING_MODEL_TYPE=deterministic",
+                "--SEMANTIC_EMBEDDING_ALLOW_FALLBACK=true",
+                "--searchforge.lifecycle.startup-reconciliation.enabled=false"
+        )) {
+            var env = ctx.getEnvironment();
+            assertEquals("validate", env.getProperty("spring.jpa.hibernate.ddl-auto"));
+            assertEquals("true", env.getProperty("spring.flyway.enabled"));
+
+            DataSource ds = ctx.getBean(DataSource.class);
+            Set<String> tables = new HashSet<>();
+            try (Connection conn = ds.getConnection();
+                 ResultSet rs = conn.getMetaData().getTables(null, "PUBLIC", "%", new String[]{"TABLE"})) {
+                while (rs.next()) {
+                    tables.add(rs.getString("TABLE_NAME").toLowerCase());
+                }
+            }
+            assertTrue(tables.contains("flyway_schema_history"), "dev schema must come from Flyway");
+            assertTrue(tables.contains("click_events"));
+        }
+    }
+
+    @Test
     @DisplayName("Flyway fails fast and rolls back when a bad migration script is encountered")
     void flywayFailsOnInvalidMigration(@TempDir Path tempMigrationDir) throws Exception {
         Files.writeString(
