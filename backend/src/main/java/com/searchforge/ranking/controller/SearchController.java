@@ -60,6 +60,12 @@ public class SearchController {
     private final HybridSearchService hybridSearchService;
     private com.searchforge.rerank.RerankingService rerankingService;
     private com.searchforge.feedback.ClickFeedbackService clickFeedbackService;
+    private com.searchforge.search.fusion.ConfiguredFusionEngine configuredFusionEngine;
+
+    @Autowired(required = false)
+    public void setConfiguredFusionEngine(com.searchforge.search.fusion.ConfiguredFusionEngine configuredFusionEngine) {
+        this.configuredFusionEngine = configuredFusionEngine;
+    }
 
     /** Optional click-feedback learning; re-orders results for queries that have click history. */
     @Autowired(required = false)
@@ -247,6 +253,9 @@ public class SearchController {
             );
             if (facetCounts != null) {
                 response = response.withFacets(facetCounts);
+            }
+            if (configuredFusionEngine != null && hybridResult.effectiveMode() == SearchMode.HYBRID) {
+                response = response.withFusion(configuredFusionEngine.description());
             }
             if (rerank) {
                 // Model name when reranking ran, otherwise the reason it was skipped
@@ -460,7 +469,8 @@ public class SearchController {
                     rerankScores.containsKey(candidate.docId())
                             ? Math.round(rerankScores.get(candidate.docId()) * 10_000.0) / 10_000.0 : null,
                     rerankScores.containsKey(candidate.docId()) ? firstStageRanks.get(candidate.docId()) : null,
-                    clickBoosts.get(candidate.docId())
+                    clickBoosts.get(candidate.docId()),
+                    explain ? candidate.fusionContributions() : null
             ));
         }
 

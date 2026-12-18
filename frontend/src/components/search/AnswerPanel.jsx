@@ -8,7 +8,8 @@ import styles from './AnswerPanel.module.css';
  * Loads independently of the result list so a slow generative answer never delays results.
  * Every [n] marker links to its source, and hovering a marker shows the exact supporting quote.
  */
-export default function AnswerPanel({ query, mode }) {
+export default function AnswerPanel({ query, mode, domains = [], maxAgeDays = null }) {
+  const domainKey = domains.join(',');
   const [state, setState] = useState({ status: 'idle', data: null });
 
   useEffect(() => {
@@ -19,7 +20,7 @@ export default function AnswerPanel({ query, mode }) {
     }
 
     setState({ status: 'loading', data: null });
-    searchService.getAnswer(query, { mode })
+    searchService.getAnswer(query, { mode, domains: domainKey ? domainKey.split(',') : [], maxAgeDays })
       .then((data) => {
         if (!cancelled) setState({ status: data && data.hasAnswer ? 'ready' : 'empty', data });
       })
@@ -28,7 +29,7 @@ export default function AnswerPanel({ query, mode }) {
       });
 
     return () => { cancelled = true; };
-  }, [query, mode]);
+  }, [query, mode, domainKey, maxAgeDays]);
 
   if (state.status === 'idle' || state.status === 'empty' || state.status === 'error') {
     return null;

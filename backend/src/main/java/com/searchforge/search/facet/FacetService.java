@@ -45,8 +45,7 @@ public class FacetService {
             List<HybridCandidate> renumbered = new ArrayList<>(kept.size());
             for (int i = 0; i < kept.size(); i++) {
                 HybridCandidate c = kept.get(i);
-                renumbered.add(new HybridCandidate(c.docId(), c.score(), i + 1, c.bm25Score(), c.semanticScore(),
-                        c.bm25Rank(), c.semanticRank(), c.rrfScore(), c.matchedTerms(), c.termScores()));
+                renumbered.add(c.withRank(i + 1));
             }
             result = new HybridSearchResult(pool.query(), pool.requestedMode(), pool.effectiveMode(), pool.fallback(),
                     pool.fallbackReason(), renumbered, renumbered.size());

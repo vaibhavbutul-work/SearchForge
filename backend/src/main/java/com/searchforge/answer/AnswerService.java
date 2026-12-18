@@ -64,10 +64,16 @@ public class AnswerService {
     }
 
     public AnswerResult answer(String query, SearchMode mode, int maxSources) {
+        return answer(query, mode, maxSources, com.searchforge.search.facet.SearchFilters.NONE);
+    }
+
+    /** Answers from the top results that pass the same site/recency filters as the result list. */
+    public AnswerResult answer(String query, SearchMode mode, int maxSources,
+                               com.searchforge.search.facet.SearchFilters filters) {
         long start = System.nanoTime();
         int limit = Math.max(1, Math.min(maxSources, 10));
 
-        List<AnswerSource> sources = retrieve(query, mode, limit);
+        List<AnswerSource> sources = retrieve(query, mode, limit, filters);
         GeneratedAnswer answer = sources.isEmpty()
                 ? GeneratedAnswer.empty(extractiveGenerator.name())
                 : generate(query, sources);
@@ -118,8 +124,10 @@ public class AnswerService {
         return generator != null ? generator.name() : extractiveGenerator.name();
     }
 
-    private List<AnswerSource> retrieve(String query, SearchMode mode, int limit) {
-        HybridSearchResult result = hybridSearchService.search(query, mode, limit);
+    private List<AnswerSource> retrieve(String query, SearchMode mode, int limit,
+                                        com.searchforge.search.facet.SearchFilters filters) {
+        boolean filtered = filters != null && filters.isActive();
+        HybridSearchResult result = hybridSearchService.search(query, mode, filtered ? Math.max(limit, 200) : limit);
         List<HybridCandidate> candidates = result != null ? result.candidates() : List.of();
         if (candidates.isEmpty()) {
             return List.of();
@@ -128,6 +136,11 @@ public class AnswerService {
         List<Long> ids = candidates.stream().map(HybridCandidate::docId).toList();
         Map<Long, CrawledDocument> documents = documentRepository.findAllById(ids).stream()
                 .collect(Collectors.toMap(CrawledDocument::getId, Function.identity(), (a, b) -> a));
+        if (filtered) {
+            candidates = new com.searchforge.search.facet.FacetService()
+                    .apply(result, documents, filters, false, java.time.Instant.now()).result().candidates();
+            candidates = candidates.subList(0, Math.min(limit, candidates.size()));
+        }
 
         List<AnswerSource> sources = new ArrayList<>();
         for (HybridCandidate candidate : candidates) {

@@ -332,7 +332,8 @@ public class DefaultHybridSearchService implements HybridSearchService {
                     semanticRank,
                     roundedRrf,
                     matchedTerms,
-                    termScores
+                    termScores,
+                    roundContributions(fused.rrfContributions())
             ));
         }
 
@@ -369,6 +370,12 @@ public class DefaultHybridSearchService implements HybridSearchService {
             return queryEmbeddingCache.getOrCompute(query, embeddingModel::embed);
         }
         return embeddingModel.embed(query);
+    }
+
+    private Map<String, Double> roundContributions(Map<String, Double> contributions) {
+        Map<String, Double> rounded = new LinkedHashMap<>();
+        contributions.forEach((source, value) -> rounded.put(source, round6(value)));
+        return rounded;
     }
 
     private List<HybridCandidate> mapLexicalHits(List<RankedSearchResult> hits) {

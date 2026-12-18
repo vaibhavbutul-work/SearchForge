@@ -5,10 +5,10 @@
 export const SEARCH_MODES = [
   {
     id: 'hybrid',
-    label: 'Hybrid (BM25 + Dense + RRF)',
+    label: 'Hybrid (Keywords + Meaning)',
     shortLabel: 'Hybrid',
     badge: '⚡ Multi-Modal',
-    description: 'Fuses lexical BM25 precision with neural semantic vector understanding via Reciprocal Rank Fusion.',
+    description: 'Blends BM25 keyword precision with semantic vector understanding using tuned score fusion (convex combination; RRF available).',
     icon: '⚡',
   },
   {

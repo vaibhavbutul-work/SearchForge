@@ -129,6 +129,7 @@ export default function SearchPage() {
         didYouMean: response.didYouMean,
         reranker: response.reranker,
         facets: response.facets,
+        fusion: response.fusion,
         results: response.results,
       });
     } catch (err) {
@@ -272,11 +273,12 @@ export default function SearchPage() {
               <SearchEmptyState query={query} />
             ) : (
               <>
-              <AnswerPanel query={query} mode={mode} />
+              <AnswerPanel query={query} mode={mode} domains={selectedDomains} maxAgeDays={maxAgeDays} />
               <SearchResultsList
                 results={searchData.results}
                 mode={mode}
                 query={query}
+                fusion={searchData.fusion}
               />
               </>
             )}

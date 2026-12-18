@@ -95,8 +95,7 @@ public class RerankingService {
             List<HybridCandidate> renumbered = new ArrayList<>(reordered.size());
             for (int i = 0; i < reordered.size(); i++) {
                 HybridCandidate c = reordered.get(i);
-                renumbered.add(new HybridCandidate(c.docId(), c.score(), i + 1, c.bm25Score(), c.semanticScore(),
-                        c.bm25Rank(), c.semanticRank(), c.rrfScore(), c.matchedTerms(), c.termScores()));
+                renumbered.add(c.withRank(i + 1));
             }
 
             log.debug("Reranked {} candidates for '{}' in {} ms", depth, query, (System.nanoTime() - start) / 1_000_000);

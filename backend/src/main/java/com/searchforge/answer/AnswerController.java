@@ -38,7 +38,9 @@ public class AnswerController {
     public ResponseEntity<?> answer(
             @RequestParam(name = "q", required = false) String query,
             @RequestParam(name = "mode", defaultValue = "hybrid") String modeStr,
-            @RequestParam(name = "sources", required = false) Integer sources) {
+            @RequestParam(name = "sources", required = false) Integer sources,
+            @RequestParam(name = "domain", required = false) java.util.List<String> domains,
+            @RequestParam(name = "maxAgeDays", required = false) Integer maxAgeDays) {
 
         if (query == null || query.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Query parameter 'q' is required"));
@@ -66,7 +68,8 @@ public class AnswerController {
                     .body(Map.of("error", "Answer generation is not configured in this profile"));
         }
 
-        AnswerService.AnswerResult result = service.answer(query.trim(), mode, sourceCount);
+        AnswerService.AnswerResult result = service.answer(query.trim(), mode, sourceCount,
+                com.searchforge.search.facet.SearchFilters.of(domains, maxAgeDays));
         return ResponseEntity.ok(toResponse(result));
     }
 

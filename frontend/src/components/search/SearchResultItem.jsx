@@ -8,6 +8,7 @@ export default function SearchResultItem({
   rank = 1,
   mode = 'hybrid',
   query = '',
+  fusion = null,
   onExplain,
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -32,6 +33,7 @@ export default function SearchResultItem({
     rerankScore = null,
     firstStageRank = null,
     clickBoost = null,
+    fusionContributions = null,
   } = result || {};
 
   const effectiveId = docId ?? documentId;
@@ -163,9 +165,9 @@ export default function SearchResultItem({
           onClick={handleToggleExplain}
           aria-expanded={isExpanded}
           aria-controls={`explain-panel-${effectiveId}`}
-          title="Inspect relevance ranking decomposition"
+          title="See why this result was ranked here"
         >
-          {isExpanded ? 'Hide ranking breakdown ▴' : 'Why this result? ▾'}
+          {isExpanded ? 'Hide explanation ▴' : 'Why this result? ▾'}
         </button>
       </div>
 
@@ -181,6 +183,12 @@ export default function SearchResultItem({
           bm25Rank={bm25Rank}
           semanticRank={semanticRank}
           rrfScore={rrfScore}
+          fusionContributions={fusionContributions}
+          rerankScore={rerankScore}
+          firstStageRank={firstStageRank}
+          clickBoost={clickBoost}
+          fusion={fusion}
+          query={query}
         />
       )}
     </article>

@@ -16,6 +16,7 @@ import java.util.Map;
  * @param rrfScore      reciprocal rank fusion score (null for pure lexical/semantic mode)
  * @param matchedTerms  lexical terms matched in document (empty list if semantic only)
  * @param termScores    individual BM25 term scores for explainability (empty map if none)
+ * @param fusionContributions how much each source ("bm25", "semantic") added to the fused score (hybrid only)
  */
 public record HybridCandidate(
         long docId,
@@ -27,10 +28,25 @@ public record HybridCandidate(
         Integer semanticRank,
         Double rrfScore,
         List<String> matchedTerms,
-        Map<String, Double> termScores
+        Map<String, Double> termScores,
+        Map<String, Double> fusionContributions
 ) {
     public HybridCandidate {
         matchedTerms = matchedTerms != null ? List.copyOf(matchedTerms) : List.of();
         termScores = termScores != null ? Map.copyOf(termScores) : Map.of();
+        fusionContributions = fusionContributions != null ? Map.copyOf(fusionContributions) : Map.of();
+    }
+
+    /** Candidate without fusion provenance (single-engine modes). */
+    public HybridCandidate(long docId, double score, int rank, Double bm25Score, Double semanticScore,
+                           Integer bm25Rank, Integer semanticRank, Double rrfScore,
+                           List<String> matchedTerms, Map<String, Double> termScores) {
+        this(docId, score, rank, bm25Score, semanticScore, bm25Rank, semanticRank, rrfScore, matchedTerms, termScores, Map.of());
+    }
+
+    /** Same candidate at a new position, used by later stages (filters, reranking, click feedback). */
+    public HybridCandidate withRank(int newRank) {
+        return new HybridCandidate(docId, score, newRank, bm25Score, semanticScore, bm25Rank, semanticRank, rrfScore,
+                matchedTerms, termScores, fusionContributions);
     }
 }

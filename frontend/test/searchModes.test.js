@@ -17,9 +17,9 @@ test('SearchModeSelector - mode definitions and contracts', async (t) => {
     }
   });
 
-  await t.test('hybrid mode description communicates RRF and multi-modal integration', () => {
+  await t.test('hybrid mode description communicates fusion and multi-modal integration', () => {
     const hybrid = SEARCH_MODES.find((m) => m.id === 'hybrid');
-    assert.ok(hybrid.description.includes('Reciprocal Rank Fusion') || hybrid.description.includes('RRF'));
+    assert.ok(/fusion/i.test(hybrid.description));
     assert.ok(hybrid.description.includes('BM25') || hybrid.description.includes('lexical'));
     assert.ok(hybrid.description.includes('semantic') || hybrid.description.includes('vector'));
   });

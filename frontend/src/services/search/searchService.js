@@ -150,7 +150,7 @@ class SearchService {
    * @param {Object} options - { mode, sources }
    * @returns {Promise<Object|null>} Normalized answer { answer, segments, citations, sources, provider, ... }
    */
-  async getAnswer(query, { mode = 'hybrid', sources = 5 } = {}) {
+  async getAnswer(query, { mode = 'hybrid', sources = 5, domains = [], maxAgeDays = null } = {}) {
     if (!query || !query.trim()) {
       return null;
     }
@@ -160,7 +160,13 @@ class SearchService {
     }
 
     const response = await apiClient.get('/api/v1/search/answer', {
-      params: { q: query.trim(), mode: resolvedMode, sources },
+      params: {
+        q: query.trim(),
+        mode: resolvedMode,
+        sources,
+        ...(domains && domains.length ? { domain: domains.join(',') } : {}),
+        ...(maxAgeDays ? { maxAgeDays } : {}),
+      },
       timeoutMs: 100000, // local Ollama models on CPU can take a while
     });
     return this.normalizeAnswerResponse(response);
@@ -282,6 +288,7 @@ class SearchService {
       rerankScore: hit.rerankScore !== undefined ? hit.rerankScore : null,
       firstStageRank: hit.firstStageRank !== undefined ? hit.firstStageRank : null,
       clickBoost: hit.clickBoost !== undefined ? hit.clickBoost : null,
+      fusionContributions: hit.fusionContributions || null,
     }));
 
     return {
@@ -295,6 +302,7 @@ class SearchService {
       executionTimeMs: raw.executionTimeMs ?? 0,
       reranker: raw.reranker || null,
       facets: raw.facets || null,
+      fusion: raw.fusion || null,
       results,
     };
   }

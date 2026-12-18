@@ -38,6 +38,7 @@ class AnswerServiceTest {
         when(doc.getId()).thenReturn(5L);
         when(doc.getTitle()).thenReturn("BM25");
         when(doc.getUrl()).thenReturn("https://example.com/bm25");
+        when(doc.getDomain()).thenReturn("example.com");
         when(doc.getCleanText()).thenReturn("BM25 is a probabilistic ranking function for search engines.");
         when(repository.findAllById(any())).thenReturn(List.of(doc));
     }
@@ -137,5 +138,17 @@ class AnswerServiceTest {
         assertEquals("claude", service.answer("bm25 ranking", SearchMode.HYBRID, 5).answer().provider());
         properties.setProvider("extractive");
         assertEquals("extractive", service.answer("bm25 ranking", SearchMode.HYBRID, 5).answer().provider());
+    }
+
+    @Test
+    @DisplayName("Answers only cite sources that pass the active site filter")
+    void respectsFilters() {
+        AnswerService service = new AnswerService(search, repository, List.of(), new ExtractiveAnswerGenerator(), properties);
+        assertEquals(1, service.answer("bm25 ranking", SearchMode.HYBRID, 5,
+                com.searchforge.search.facet.SearchFilters.of(List.of("example.com"), null)).sources().size());
+        AnswerService.AnswerResult none = service.answer("bm25 ranking", SearchMode.HYBRID, 5,
+                com.searchforge.search.facet.SearchFilters.of(List.of("other.org"), null));
+        assertTrue(none.sources().isEmpty());
+        assertTrue(none.answer().answer().isEmpty());
     }
 }

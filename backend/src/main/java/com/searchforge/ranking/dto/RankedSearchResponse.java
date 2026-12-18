@@ -35,7 +35,9 @@ public record RankedSearchResponse(
         @JsonInclude(JsonInclude.Include.NON_NULL)
         String reranker,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        Map<String, List<com.searchforge.search.facet.FacetValue>> facets
+        Map<String, List<com.searchforge.search.facet.FacetValue>> facets,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        String fusion
 ) {
     public RankedSearchResponse {
         results = results != null ? List.copyOf(results) : List.of();
@@ -55,7 +57,7 @@ public record RankedSearchResponse(
             String fallbackReason,
             List<RankedSearchHitResponse> results
     ) {
-        this(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs, fallback, fallbackReason, results, null, null);
+        this(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs, fallback, fallbackReason, results, null, null, null);
     }
 
     /**
@@ -63,7 +65,7 @@ public record RankedSearchResponse(
      */
     public RankedSearchResponse withReranker(String rerankerNote) {
         return new RankedSearchResponse(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs,
-                fallback, fallbackReason, results, rerankerNote, facets);
+                fallback, fallbackReason, results, rerankerNote, facets, fusion);
     }
 
     /**
@@ -71,7 +73,15 @@ public record RankedSearchResponse(
      */
     public RankedSearchResponse withFacets(Map<String, List<com.searchforge.search.facet.FacetValue>> facetCounts) {
         return new RankedSearchResponse(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs,
-                fallback, fallbackReason, results, reranker, facetCounts);
+                fallback, fallbackReason, results, reranker, facetCounts, fusion);
+    }
+
+    /**
+     * Returns a copy naming the hybrid fusion function that produced the ranking, e.g. "convex(alpha=0.60)".
+     */
+    public RankedSearchResponse withFusion(String fusionDescription) {
+        return new RankedSearchResponse(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs,
+                fallback, fallbackReason, results, reranker, facets, fusionDescription);
     }
 
     /**

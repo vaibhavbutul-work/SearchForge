@@ -589,6 +589,18 @@ Hybrid search merges BM25 and semantic results. Instead of assuming the textbook
 
 The default is now **convex combination, α = 0.6**: `0.6 · minmax(semantic) + 0.4 · minmax(BM25)`. On held-out queries it lifts NDCG@10 from 0.898 to 0.910 over RRF k=60. Switch back with `SEARCH_FUSION_METHOD=rrf`. Full method, grid and caveats: [docs/evaluation/FUSION_TUNING.md](docs/evaluation/FUSION_TUNING.md).
 
+## 🔍 "Why this result?"
+
+Every result has a **Why this result?** button. It explains the ranking in plain English first, then shows the signals behind it:
+
+- *Contains your search words: engines, rank, search.* Index stems are mapped back to the words you typed.
+- *Strongest keyword match: "rank" appears 3 times and is fairly rare across the index, so it counts a lot.*
+- *Both searches agree: keyword search ranked it #1 and meaning-based search ranked it #1.*
+- *60% of its hybrid score came from meaning (semantic similarity).*
+- *The AI reranker moved it up from #5 to #2.* / *People who searched for this often opened this result, so it was moved up.*
+
+Below that: a keywords-vs-meaning bar built from the **actual** per-source fusion contributions returned by the engine (`fusionContributions` with `explain=true`, plus the response-level `fusion`, e.g. `convex(alpha=0.60)`), the ranks from each retriever, reranker and click effects, and a collapsible BM25 term table (term frequency, IDF, saturation). The reasons come from a pure function (`frontend/src/utils/explainResult.js`) with its own unit tests.
+
 ## 🧭 Filters & Facets
 
 Narrow any search by **site** (multi-select) and by **when a page was crawled** (past day, week, month or year). The UI shows chips with live counts; the state lives in the URL (`&domain=a.com&domain=b.org&age=30`), so filtered searches can be shared.

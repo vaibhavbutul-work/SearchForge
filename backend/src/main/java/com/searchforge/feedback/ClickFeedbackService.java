@@ -142,8 +142,7 @@ public class ClickFeedbackService {
         List<HybridCandidate> renumbered = new ArrayList<>(reordered.size());
         for (int i = 0; i < reordered.size(); i++) {
             HybridCandidate c = reordered.get(i);
-            renumbered.add(new HybridCandidate(c.docId(), c.score(), i + 1, c.bm25Score(), c.semanticScore(),
-                    c.bm25Rank(), c.semanticRank(), c.rrfScore(), c.matchedTerms(), c.termScores()));
+            renumbered.add(c.withRank(i + 1));
         }
         HybridSearchResult boosted = new HybridSearchResult(result.query(), result.requestedMode(), result.effectiveMode(),
                 result.fallback(), result.fallbackReason(), renumbered, result.totalHits());
