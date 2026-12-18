@@ -197,3 +197,23 @@ test('SearchService - recordClick posts a keepalive click event and never throws
     globalThis.fetch = originalFetch;
   }
 });
+
+test('SearchService - facet filters are sent and facets returned', async () => {
+  let captured = {};
+  apiClient.get = async (url, config) => {
+    captured = config;
+    return {
+      query: 'q', mode: 'hybrid', results: [],
+      facets: { domain: [{ value: 'a.com', label: 'a.com', count: 3, selected: true }], age: [] },
+    };
+  };
+  const res = await searchService.search('q', { mode: 'hybrid', domains: ['a.com', 'b.org'], maxAgeDays: 30, facets: true });
+  assert.equal(captured.params.domain, 'a.com,b.org');
+  assert.equal(captured.params.maxAgeDays, 30);
+  assert.equal(captured.params.facets, true);
+  assert.equal(res.facets.domain[0].count, 3);
+
+  await searchService.search('q', { mode: 'hybrid' });
+  assert.equal(captured.params.domain, undefined);
+  assert.equal(captured.params.facets, undefined);
+});

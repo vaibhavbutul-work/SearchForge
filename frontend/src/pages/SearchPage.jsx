@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import SearchHeader from '../components/search/SearchHeader';
 import SearchStats from '../components/search/SearchStats';
@@ -9,6 +9,7 @@ import SearchLoadingState from '../components/search/SearchLoadingState';
 import SearchEmptyState from '../components/search/SearchEmptyState';
 import SearchErrorState from '../components/search/SearchErrorState';
 import AnswerPanel from '../components/search/AnswerPanel';
+import FilterBar from '../components/search/FilterBar';
 import searchService from '../services/search/searchService';
 import { useSearchHistory } from '../hooks/useSearchHistory';
 import styles from './SearchPage.module.css';
@@ -28,6 +29,11 @@ export default function SearchPage() {
   const limit = Number.isInteger(parsedLimit) && parsedLimit >= 1 && parsedLimit <= 100 ? parsedLimit : 10;
   // Second-stage cross-encoder reranking (?rerank=1), kept in the URL so shared links reproduce the ranking
   const rerank = searchParams.get('rerank') === '1';
+  // Facet filters (?domain=a.com&domain=b.org&age=30)
+  const domainKey = searchParams.getAll('domain').join(',');
+  const selectedDomains = useMemo(() => (domainKey ? domainKey.split(',') : []), [domainKey]);
+  const parsedAge = parseInt(searchParams.get('age') || '', 10);
+  const maxAgeDays = Number.isInteger(parsedAge) && parsedAge > 0 ? parsedAge : null;
 
   // Backend response state
   const [searchData, setSearchData] = useState({
@@ -62,13 +68,19 @@ export default function SearchPage() {
     if (resolvedRerank && newMode !== 'filtered') {
       params.set('rerank', '1');
     }
+    if (newMode !== 'filtered') {
+      selectedDomains.forEach((d) => params.append('domain', d));
+      if (maxAgeDays) {
+        params.set('age', String(maxAgeDays));
+      }
+    }
 
     const queryString = params.toString();
     navigate(queryString ? `/search?${queryString}` : '/search');
-  }, [navigate, limit, rerank]);
+  }, [navigate, limit, rerank, selectedDomains, maxAgeDays]);
 
   // Execute search via searchService
-  const executeSearch = useCallback(async (searchQuery, searchMode, searchFilter, searchLimit, searchRerank = false) => {
+  const executeSearch = useCallback(async (searchQuery, searchMode, searchFilter, searchLimit, searchRerank = false, searchDomains = [], searchAge = null) => {
     if (!searchQuery || !searchQuery.trim()) {
       setSearchData({
         totalHits: 0,
@@ -103,6 +115,9 @@ export default function SearchPage() {
         limit: searchLimit,
         explain: true,
         rerank: searchRerank,
+        domains: searchDomains,
+        maxAgeDays: searchAge,
+        facets: true,
       });
 
       setSearchData({
@@ -113,6 +128,7 @@ export default function SearchPage() {
         fallbackReason: response.fallbackReason,
         didYouMean: response.didYouMean,
         reranker: response.reranker,
+        facets: response.facets,
         results: response.results,
       });
     } catch (err) {
@@ -123,8 +139,20 @@ export default function SearchPage() {
   }, [addSearch]);
 
   useEffect(() => {
-    executeSearch(query, mode, filter, limit, rerank);
-  }, [query, mode, filter, limit, rerank, executeSearch]);
+    executeSearch(query, mode, filter, limit, rerank, selectedDomains, maxAgeDays);
+  }, [query, mode, filter, limit, rerank, selectedDomains, maxAgeDays, executeSearch]);
+
+  // Applies facet filters while keeping every other URL parameter
+  const handleFiltersChange = useCallback((newDomains, newAge) => {
+    const params = new URLSearchParams(searchParams);
+    params.delete('domain');
+    params.delete('age');
+    newDomains.forEach((d) => params.append('domain', d));
+    if (newAge) {
+      params.set('age', String(newAge));
+    }
+    navigate(`/search?${params.toString()}`);
+  }, [searchParams, navigate]);
 
   const handleQuerySubmit = (newQuery) => {
     updateUrlParams(newQuery, mode, filter, limit);
@@ -224,7 +252,7 @@ export default function SearchPage() {
           <div className={styles.resultsArea}>
             <SearchErrorState
               message={error}
-              onRetry={() => executeSearch(query, mode, filter, limit, rerank)}
+              onRetry={() => executeSearch(query, mode, filter, limit, rerank, selectedDomains, maxAgeDays)}
             />
           </div>
         )}
@@ -232,6 +260,14 @@ export default function SearchPage() {
         {/* Search Results */}
         {!isLoading && !error && query.trim() !== '' && (
           <div className={styles.resultsArea}>
+            {mode !== 'filtered' && (
+              <FilterBar
+                facets={searchData.facets}
+                selectedDomains={selectedDomains}
+                maxAgeDays={maxAgeDays}
+                onChange={handleFiltersChange}
+              />
+            )}
             {searchData.results.length === 0 ? (
               <SearchEmptyState query={query} />
             ) : (

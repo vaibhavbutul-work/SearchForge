@@ -589,6 +589,14 @@ Hybrid search merges BM25 and semantic results. Instead of assuming the textbook
 
 The default is now **convex combination, α = 0.6**: `0.6 · minmax(semantic) + 0.4 · minmax(BM25)`. On held-out queries it lifts NDCG@10 from 0.898 to 0.910 over RRF k=60. Switch back with `SEARCH_FUSION_METHOD=rrf`. Full method, grid and caveats: [docs/evaluation/FUSION_TUNING.md](docs/evaluation/FUSION_TUNING.md).
 
+## 🧭 Filters & Facets
+
+Narrow any search by **site** (multi-select) and by **when a page was crawled** (past day, week, month or year). The UI shows chips with live counts; the state lives in the URL (`&domain=a.com&domain=b.org&age=30`), so filtered searches can be shared.
+
+- Counts are computed over a wide pool (top 200 results), not just the visible page.
+- Multi-select semantics: each facet's counts apply every *other* active filter but not its own, so after picking one site you still see how many results the other sites would add.
+- API: `GET /api/v1/search?q=...&domain=a.com,b.org&maxAgeDays=30&facets=true` returns `facets.domain` and `facets.age` as `{value, label, count, selected}` lists.
+
 ## 🎯 Cross-Encoder Reranking (two-stage ranking)
 
 Add `rerank=true` to any lexical, semantic or hybrid search (or tick **Rerank** in the UI). The first stage recalls candidates cheaply; a second stage rescores the top 20 with the `cross-encoder/ms-marco-MiniLM-L-6-v2` model running locally on ONNX Runtime, then reorders them.
@@ -650,6 +658,7 @@ curl "http://localhost:8080/api/v1/search/answer?q=what+is+machine+learning"
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/v1/search?q={query}&mode={hybrid\|semantic\|lexical}&limit=10&explain={bool}&rerank={bool}` | Multi-modal search: Hybrid RRF (default), Dense Semantic (ONNX), or Lexical (BM25); `rerank=true` adds cross-encoder reranking |
+| `GET` | `/api/v1/search?q=...&domain={a.com,b.org}&maxAgeDays={n}&facets=true` | Filter by site and crawl recency; `facets=true` adds facet counts |
 | `POST` | `/api/v1/feedback/click` | Record a result click `{query, docId, position}` for click-feedback learning (202 Accepted) |
 | `GET` | `/api/v1/feedback/stats` | Click-feedback totals and most-clicked queries |
 | `GET` | `/api/v1/search/semantic?q={query}&limit=10` | Direct dense semantic search endpoint returning cosine similarity scores |

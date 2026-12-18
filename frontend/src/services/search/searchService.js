@@ -25,20 +25,20 @@ class SearchService {
    * @param {Object} options - Search options { mode, filter, limit, explain }
    * @returns {Promise<Object>} Normalized RankedSearchResponse
    */
-  async search(query, { mode = 'hybrid', filter = '', limit = 10, explain = false, rerank = false } = {}) {
+  async search(query, { mode = 'hybrid', filter = '', limit = 10, explain = false, rerank = false, domains = [], maxAgeDays = null, facets = false } = {}) {
     switch (mode) {
       case 'boolean':
         return this.searchRankedBoolean(query, { limit, explain });
       case 'filtered':
         return this.searchFiltered(query, filter, { limit, explain });
       case 'semantic':
-        return this.searchFreeText(query, { mode: 'semantic', limit, explain, rerank });
+        return this.searchFreeText(query, { mode: 'semantic', limit, explain, rerank, domains, maxAgeDays, facets });
       case 'lexical':
       case 'ranked':
-        return this.searchFreeText(query, { mode: 'lexical', limit, explain, rerank });
+        return this.searchFreeText(query, { mode: 'lexical', limit, explain, rerank, domains, maxAgeDays, facets });
       case 'hybrid':
       default:
-        return this.searchFreeText(query, { mode: 'hybrid', limit, explain, rerank });
+        return this.searchFreeText(query, { mode: 'hybrid', limit, explain, rerank, domains, maxAgeDays, facets });
     }
   }
 
@@ -50,7 +50,7 @@ class SearchService {
    * @param {Object} options - Search options { mode, limit, explain }
    * @returns {Promise<Object>} Normalized RankedSearchResponse
    */
-  async searchFreeText(query, { mode = 'hybrid', limit = 10, explain = false, rerank = false } = {}) {
+  async searchFreeText(query, { mode = 'hybrid', limit = 10, explain = false, rerank = false, domains = [], maxAgeDays = null, facets = false } = {}) {
     if (!query || !query.trim()) {
       return this.emptyResponse('');
     }
@@ -62,6 +62,9 @@ class SearchService {
         limit,
         explain,
         ...(rerank ? { rerank: true } : {}),
+        ...(domains && domains.length ? { domain: domains.join(',') } : {}),
+        ...(maxAgeDays ? { maxAgeDays } : {}),
+        ...(facets ? { facets: true } : {}),
       },
     });
 
@@ -291,6 +294,7 @@ class SearchService {
       returnedHits: raw.returnedHits ?? results.length,
       executionTimeMs: raw.executionTimeMs ?? 0,
       reranker: raw.reranker || null,
+      facets: raw.facets || null,
       results,
     };
   }

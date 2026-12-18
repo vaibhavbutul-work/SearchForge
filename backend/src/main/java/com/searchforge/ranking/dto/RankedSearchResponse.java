@@ -3,6 +3,7 @@ package com.searchforge.ranking.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Top-level REST response container for ranked, semantic, and hybrid search queries.
@@ -32,7 +33,9 @@ public record RankedSearchResponse(
         String fallbackReason,
         List<RankedSearchHitResponse> results,
         @JsonInclude(JsonInclude.Include.NON_NULL)
-        String reranker
+        String reranker,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        Map<String, List<com.searchforge.search.facet.FacetValue>> facets
 ) {
     public RankedSearchResponse {
         results = results != null ? List.copyOf(results) : List.of();
@@ -52,7 +55,7 @@ public record RankedSearchResponse(
             String fallbackReason,
             List<RankedSearchHitResponse> results
     ) {
-        this(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs, fallback, fallbackReason, results, null);
+        this(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs, fallback, fallbackReason, results, null, null);
     }
 
     /**
@@ -60,7 +63,15 @@ public record RankedSearchResponse(
      */
     public RankedSearchResponse withReranker(String rerankerNote) {
         return new RankedSearchResponse(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs,
-                fallback, fallbackReason, results, rerankerNote);
+                fallback, fallbackReason, results, rerankerNote, facets);
+    }
+
+    /**
+     * Returns a copy carrying facet counts for the filter UI.
+     */
+    public RankedSearchResponse withFacets(Map<String, List<com.searchforge.search.facet.FacetValue>> facetCounts) {
+        return new RankedSearchResponse(query, mode, didYouMean, totalHits, returnedHits, executionTimeMs,
+                fallback, fallbackReason, results, reranker, facetCounts);
     }
 
     /**

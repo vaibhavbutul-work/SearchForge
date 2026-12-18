@@ -136,6 +136,13 @@ public class SearchController {
         return searchFreeText(query, modeStr, limit, explain, false);
     }
 
+    public ResponseEntity<?> searchFreeText(String query, String modeStr, int limit, boolean explain, boolean rerank) {
+        return searchFreeText(query, modeStr, limit, explain, rerank, null, null, false);
+    }
+
+    private static final int FACET_POOL_SIZE = 200;
+    private final com.searchforge.search.facet.FacetService facetService = new com.searchforge.search.facet.FacetService();
+
     /**
      * With {@code rerank=true}, the top first-stage candidates are rescored by a cross-encoder before truncation.
      */
@@ -145,7 +152,10 @@ public class SearchController {
             @RequestParam(name = "mode", defaultValue = "lexical") String modeStr,
             @RequestParam(name = "limit", defaultValue = "10") int limit,
             @RequestParam(name = "explain", defaultValue = "false") boolean explain,
-            @RequestParam(name = "rerank", defaultValue = "false") boolean rerank) {
+            @RequestParam(name = "rerank", defaultValue = "false") boolean rerank,
+            @RequestParam(name = "domain", required = false) List<String> domains,
+            @RequestParam(name = "maxAgeDays", required = false) Integer maxAgeDays,
+            @RequestParam(name = "facets", defaultValue = "false") boolean facets) {
 
         ResponseEntity<?> validationError = validateQueryParams(query, limit);
         if (validationError != null) {
@@ -185,7 +195,24 @@ public class SearchController {
                 // Look a little past the page so a clicked result just below the cut can move up
                 fetchSize = Math.max(fetchSize, Math.min(limit + 10, 100));
             }
+            com.searchforge.search.facet.SearchFilters filters =
+                    com.searchforge.search.facet.SearchFilters.of(domains, maxAgeDays);
+            if (filters.isActive() || facets) {
+                // Filter and count over a wide pool so facets reflect more than the visible page
+                fetchSize = Math.max(fetchSize, FACET_POOL_SIZE);
+            }
             HybridSearchResult hybridResult = hybridSearchService.search(trimmedQuery, searchMode, fetchSize);
+
+            Map<String, List<com.searchforge.search.facet.FacetValue>> facetCounts = null;
+            if (filters.isActive() || facets) {
+                Map<Long, CrawledDocument> poolDocs = crawledDocumentRepository
+                        .findAllById(hybridResult.candidates().stream().map(HybridCandidate::docId).toList()).stream()
+                        .collect(Collectors.toMap(CrawledDocument::getId, Function.identity(), (a, b) -> a));
+                com.searchforge.search.facet.FacetService.FacetedResult faceted =
+                        facetService.apply(hybridResult, poolDocs, filters, facets, java.time.Instant.now());
+                hybridResult = faceted.result();
+                facetCounts = faceted.facets();
+            }
 
             com.searchforge.rerank.RerankingService.RerankOutcome outcome = null;
             if (rerankRequested) {
@@ -218,6 +245,9 @@ public class SearchController {
                     outcome,
                     clickBoosts
             );
+            if (facetCounts != null) {
+                response = response.withFacets(facetCounts);
+            }
             if (rerank) {
                 // Model name when reranking ran, otherwise the reason it was skipped
                 String note = outcome == null ? "not applied: reranker not configured"
