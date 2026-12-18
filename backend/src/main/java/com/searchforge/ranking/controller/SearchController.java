@@ -1,25 +1,17 @@
 package com.searchforge.ranking.controller;
 
-import com.searchforge.crawler.model.CrawledDocument;
 import com.searchforge.crawler.repository.CrawledDocumentRepository;
 import com.searchforge.indexer.index.InvertedIndex;
-import com.searchforge.indexer.model.Posting;
-import com.searchforge.indexer.model.PostingsList;
-import com.searchforge.query.snippet.model.HighlightedSnippet;
 import com.searchforge.query.snippet.service.SnippetGeneratorService;
 import com.searchforge.query.spelling.dto.QuerySuggestionResponse;
 import com.searchforge.query.spelling.service.SpellingCorrectionService;
-import com.searchforge.query.synonym.model.ExpandedQuery;
 import com.searchforge.query.synonym.service.SynonymExpansionService;
-import com.searchforge.ranking.dto.RankedSearchHitResponse;
 import com.searchforge.ranking.dto.RankedSearchResponse;
-import com.searchforge.ranking.dto.TermExplanation;
 import com.searchforge.ranking.retrieval.RankedBooleanQueryEngine;
 import com.searchforge.ranking.retrieval.RankedRetrievalEngine;
 import com.searchforge.ranking.retrieval.RankedSearchResult;
 import com.searchforge.ranking.scorer.Bm25TermScorer;
 import com.searchforge.ranking.weight.IdfCalculator;
-import com.searchforge.search.hybrid.HybridCandidate;
 import com.searchforge.search.hybrid.HybridSearchResult;
 import com.searchforge.search.hybrid.HybridSearchService;
 import com.searchforge.search.hybrid.SearchMode;
@@ -29,10 +21,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
-import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * Production REST controller exposing multi-modal search (lexical BM25, dense semantic,
@@ -58,6 +46,8 @@ public class SearchController {
     private final SynonymExpansionService synonymExpansionService;
     private final SnippetGeneratorService snippetGeneratorService;
     private final HybridSearchService hybridSearchService;
+    private final SearchResponseAssembler assembler;
+    private final HybridResultPipeline pipeline;
     private com.searchforge.rerank.RerankingService rerankingService;
     private com.searchforge.feedback.ClickFeedbackService clickFeedbackService;
     private com.searchforge.search.fusion.ConfiguredFusionEngine configuredFusionEngine;
@@ -71,12 +61,18 @@ public class SearchController {
     @Autowired(required = false)
     public void setClickFeedbackService(com.searchforge.feedback.ClickFeedbackService clickFeedbackService) {
         this.clickFeedbackService = clickFeedbackService;
+        if (pipeline != null) {
+            pipeline.setClickFeedbackService(clickFeedbackService);
+        }
     }
 
     /** Optional second-stage cross-encoder reranker (setter injection keeps existing constructors stable). */
     @Autowired(required = false)
     public void setRerankingService(com.searchforge.rerank.RerankingService rerankingService) {
         this.rerankingService = rerankingService;
+        if (pipeline != null) {
+            pipeline.setRerankingService(rerankingService);
+        }
     }
 
     public SearchController(RankedRetrievalEngine rankedRetrievalEngine,
@@ -124,6 +120,11 @@ public class SearchController {
         this.synonymExpansionService = synonymExpansionService;
         this.snippetGeneratorService = snippetGeneratorService;
         this.hybridSearchService = hybridSearchService;
+        this.assembler = new SearchResponseAssembler(crawledDocumentRepository, invertedIndex, idfCalculator,
+                termScorer, synonymExpansionService, snippetGeneratorService);
+        this.pipeline = hybridSearchService != null
+                ? new HybridResultPipeline(hybridSearchService, crawledDocumentRepository)
+                : null;
     }
 
     /**
@@ -146,8 +147,6 @@ public class SearchController {
         return searchFreeText(query, modeStr, limit, explain, rerank, null, null, false);
     }
 
-    private static final int FACET_POOL_SIZE = 200;
-    private final com.searchforge.search.facet.FacetService facetService = new com.searchforge.search.facet.FacetService();
 
     /**
      * With {@code rerank=true}, the top first-stage candidates are rescored by a cross-encoder before truncation.
@@ -189,78 +188,26 @@ public class SearchController {
             }
         }
 
-        // 2. Delegate to HybridSearchService if available
-        if (hybridSearchService != null) {
-            boolean rerankRequested = rerank && rerankingService != null;
-            boolean feedbackActive = clickFeedbackService != null && clickFeedbackService.hasFeedback(trimmedQuery);
-            int fetchSize = limit;
-            if (rerankRequested) {
-                fetchSize = Math.max(fetchSize, rerankingService.depth());
-            }
-            if (feedbackActive) {
-                // Look a little past the page so a clicked result just below the cut can move up
-                fetchSize = Math.max(fetchSize, Math.min(limit + 10, 100));
-            }
-            com.searchforge.search.facet.SearchFilters filters =
-                    com.searchforge.search.facet.SearchFilters.of(domains, maxAgeDays);
-            if (filters.isActive() || facets) {
-                // Filter and count over a wide pool so facets reflect more than the visible page
-                fetchSize = Math.max(fetchSize, FACET_POOL_SIZE);
-            }
-            HybridSearchResult hybridResult = hybridSearchService.search(trimmedQuery, searchMode, fetchSize);
-
-            Map<String, List<com.searchforge.search.facet.FacetValue>> facetCounts = null;
-            if (filters.isActive() || facets) {
-                Map<Long, CrawledDocument> poolDocs = crawledDocumentRepository
-                        .findAllById(hybridResult.candidates().stream().map(HybridCandidate::docId).toList()).stream()
-                        .collect(Collectors.toMap(CrawledDocument::getId, Function.identity(), (a, b) -> a));
-                com.searchforge.search.facet.FacetService.FacetedResult faceted =
-                        facetService.apply(hybridResult, poolDocs, filters, facets, java.time.Instant.now());
-                hybridResult = faceted.result();
-                facetCounts = faceted.facets();
-            }
-
-            com.searchforge.rerank.RerankingService.RerankOutcome outcome = null;
-            if (rerankRequested) {
-                outcome = rerankingService.rerank(trimmedQuery, hybridResult);
-                hybridResult = outcome.result();
-            }
-            Map<Long, Double> clickBoosts = Map.of();
-            if (feedbackActive) {
-                com.searchforge.feedback.ClickFeedbackService.FeedbackOutcome feedback =
-                        clickFeedbackService.apply(trimmedQuery, hybridResult);
-                hybridResult = feedback.result();
-                clickBoosts = feedback.boosts();
-            }
-            if (hybridResult.candidates().size() > limit) {
-                hybridResult = new HybridSearchResult(hybridResult.query(), hybridResult.requestedMode(),
-                        hybridResult.effectiveMode(), hybridResult.fallback(), hybridResult.fallbackReason(),
-                        hybridResult.candidates().subList(0, limit), hybridResult.totalHits());
-            }
+        // 2. Hybrid pipeline: retrieve, filter/facet, rerank, apply click feedback, cut to the page
+        if (pipeline != null) {
+            HybridResultPipeline.Outcome outcome = pipeline.run(trimmedQuery, searchMode, limit, rerank,
+                    com.searchforge.search.facet.SearchFilters.of(domains, maxAgeDays), facets);
+            HybridSearchResult hybridResult = outcome.result();
 
             long durationMs = (System.nanoTime() - startNs) / 1_000_000;
-            Set<String> highlightTerms = extractHighlightTerms(trimmedQuery, didYouMean);
-
-            RankedSearchResponse response = buildHybridResponse(
-                    trimmedQuery,
-                    hybridResult,
-                    didYouMean,
-                    durationMs,
-                    explain,
-                    highlightTerms,
-                    outcome,
-                    clickBoosts
-            );
-            if (facetCounts != null) {
-                response = response.withFacets(facetCounts);
+            RankedSearchResponse response = assembler.hybrid(trimmedQuery, hybridResult, didYouMean, durationMs,
+                    explain, assembler.highlightTerms(trimmedQuery, didYouMean), outcome.rerank(), outcome.clickBoosts());
+            if (outcome.facets() != null) {
+                response = response.withFacets(outcome.facets());
             }
             if (configuredFusionEngine != null && hybridResult.effectiveMode() == SearchMode.HYBRID) {
                 response = response.withFusion(configuredFusionEngine.description());
             }
             if (rerank) {
                 // Model name when reranking ran, otherwise the reason it was skipped
-                String note = outcome == null ? "not applied: reranker not configured"
-                        : outcome.applied() ? outcome.note() : "not applied: " + outcome.note();
+                var rerankOutcome = outcome.rerank();
+                String note = rerankOutcome == null ? "not applied: reranker not configured"
+                        : rerankOutcome.applied() ? rerankOutcome.note() : "not applied: " + rerankOutcome.note();
                 response = response.withReranker(note);
             }
             return ResponseEntity.ok(response);
@@ -278,9 +225,9 @@ public class SearchController {
         List<RankedSearchResult> rankedResults = page != null ? page.results() : rankedRetrievalEngine.search(trimmedQuery, limit);
         int totalHits = page != null ? page.totalHits() : rankedResults.size();
         long durationMs = (System.nanoTime() - startNs) / 1_000_000;
-        Set<String> highlightTerms = extractHighlightTerms(trimmedQuery, didYouMean);
+        Set<String> highlightTerms = assembler.highlightTerms(trimmedQuery, didYouMean);
 
-        return ResponseEntity.ok(buildSearchResponse(trimmedQuery, didYouMean, rankedResults, totalHits, durationMs, explain, highlightTerms));
+        return ResponseEntity.ok(assembler.lexical(trimmedQuery, didYouMean, rankedResults, totalHits, durationMs, explain, highlightTerms));
     }
 
     /**
@@ -306,8 +253,8 @@ public class SearchController {
             int totalHits = page != null ? page.totalHits() : rankedResults.size();
             long durationMs = (System.nanoTime() - startNs) / 1_000_000;
 
-            Set<String> highlightTerms = extractHighlightTerms(trimmedQuery, null);
-            return ResponseEntity.ok(buildSearchResponse(trimmedQuery, null, rankedResults, totalHits, durationMs, explain, highlightTerms));
+            Set<String> highlightTerms = assembler.highlightTerms(trimmedQuery, null);
+            return ResponseEntity.ok(assembler.lexical(trimmedQuery, null, rankedResults, totalHits, durationMs, explain, highlightTerms));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of(
                     "error", "Invalid Boolean query syntax: " + ex.getMessage()
@@ -350,8 +297,8 @@ public class SearchController {
             int totalHits = page != null ? page.totalHits() : rankedResults.size();
             long durationMs = (System.nanoTime() - startNs) / 1_000_000;
 
-            Set<String> highlightTerms = extractHighlightTerms(trimmedQuery, null);
-            return ResponseEntity.ok(buildSearchResponse(trimmedQuery, null, rankedResults, totalHits, durationMs, explain, highlightTerms));
+            Set<String> highlightTerms = assembler.highlightTerms(trimmedQuery, null);
+            return ResponseEntity.ok(assembler.lexical(trimmedQuery, null, rankedResults, totalHits, durationMs, explain, highlightTerms));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(Map.of(
                     "error", "Invalid Boolean filter syntax: " + ex.getMessage()
@@ -376,283 +323,5 @@ public class SearchController {
             ));
         }
         return null;
-    }
-
-    private RankedSearchResponse buildHybridResponse(String query,
-                                                     HybridSearchResult hybridResult,
-                                                     String didYouMean,
-                                                     long durationMs,
-                                                     boolean explain,
-                                                     Set<String> highlightTerms,
-                                                     com.searchforge.rerank.RerankingService.RerankOutcome rerankOutcome,
-                                                     Map<Long, Double> clickBoosts) {
-        Map<Long, Double> rerankScores = rerankOutcome != null && rerankOutcome.applied()
-                ? rerankOutcome.rerankScores() : Map.of();
-        Map<Long, Integer> firstStageRanks = rerankOutcome != null && rerankOutcome.applied()
-                ? rerankOutcome.firstStageRanks() : Map.of();
-        String effectiveModeStr = hybridResult.effectiveMode().name().toLowerCase(Locale.ROOT);
-        Boolean fallbackFlag = hybridResult.fallback() ? Boolean.TRUE : null;
-        String fallbackReason = hybridResult.fallbackReason();
-
-        if (hybridResult.candidates().isEmpty()) {
-            return new RankedSearchResponse(
-                    query,
-                    effectiveModeStr,
-                    didYouMean,
-                    0,
-                    0,
-                    durationMs,
-                    fallbackFlag,
-                    fallbackReason,
-                    List.of()
-            );
-        }
-
-        List<Long> docIds = hybridResult.candidates().stream().map(HybridCandidate::docId).toList();
-        Map<Long, CrawledDocument> docMap = crawledDocumentRepository.findAllById(docIds)
-                .stream()
-                .collect(Collectors.toMap(CrawledDocument::getId, Function.identity()));
-
-        List<RankedSearchHitResponse> hits = new ArrayList<>(hybridResult.candidates().size());
-        for (HybridCandidate candidate : hybridResult.candidates()) {
-            CrawledDocument doc = docMap.get(candidate.docId());
-
-            String url = doc != null ? doc.getUrl() : "urn:doc:" + candidate.docId();
-            String title = (doc != null && doc.getTitle() != null && !doc.getTitle().isBlank())
-                    ? doc.getTitle()
-                    : url;
-            String domain = doc != null ? doc.getDomain() : "";
-
-            String cleanText = doc != null ? doc.getCleanText() : null;
-            String snippet;
-            String highlightedSnippet;
-
-            if (cleanText != null && !cleanText.isBlank()) {
-                Set<String> docTerms = new HashSet<>(highlightTerms);
-                docTerms.addAll(candidate.matchedTerms());
-
-                HighlightedSnippet hs = snippetGeneratorService != null
-                        ? snippetGeneratorService.generateSnippet(cleanText, docTerms)
-                        : null;
-                if (hs != null) {
-                    snippet = hs.rawSnippet();
-                    highlightedSnippet = hs.highlightedHtml();
-                } else {
-                    snippet = createSnippet(cleanText);
-                    highlightedSnippet = org.springframework.web.util.HtmlUtils.htmlEscape(snippet);
-                }
-            } else {
-                snippet = "";
-                highlightedSnippet = "";
-            }
-
-            Map<String, TermExplanation> explanation = (explain && !candidate.matchedTerms().isEmpty())
-                    ? buildExplanation(candidate.docId(), candidate.matchedTerms(), candidate.termScores())
-                    : null;
-
-            hits.add(new RankedSearchHitResponse(
-                    candidate.docId(),
-                    url,
-                    title,
-                    domain,
-                    snippet,
-                    highlightedSnippet,
-                    candidate.score(),
-                    candidate.rank(),
-                    candidate.matchedTerms(),
-                    explanation,
-                    candidate.bm25Score(),
-                    candidate.semanticScore(),
-                    candidate.bm25Rank(),
-                    candidate.semanticRank(),
-                    candidate.rrfScore(),
-                    rerankScores.containsKey(candidate.docId())
-                            ? Math.round(rerankScores.get(candidate.docId()) * 10_000.0) / 10_000.0 : null,
-                    rerankScores.containsKey(candidate.docId()) ? firstStageRanks.get(candidate.docId()) : null,
-                    clickBoosts.get(candidate.docId()),
-                    explain ? candidate.fusionContributions() : null
-            ));
-        }
-
-        return new RankedSearchResponse(
-                query,
-                effectiveModeStr,
-                didYouMean,
-                Math.max(hybridResult.totalHits(), hits.size()),
-                hits.size(),
-                durationMs,
-                fallbackFlag,
-                fallbackReason,
-                hits
-        );
-    }
-
-    private RankedSearchResponse buildSearchResponse(String query,
-                                                     String didYouMean,
-                                                     List<RankedSearchResult> rankedResults,
-                                                     int totalHits,
-                                                     long durationMs,
-                                                     boolean explain,
-                                                     Set<String> highlightTerms) {
-        if (rankedResults.isEmpty()) {
-            return new RankedSearchResponse(query, "lexical", didYouMean, totalHits, 0, durationMs, List.of());
-        }
-
-        // Efficient batch metadata lookup to prevent N+1 queries
-        List<Long> docIds = rankedResults.stream().map(RankedSearchResult::docId).toList();
-        Map<Long, CrawledDocument> docMap = crawledDocumentRepository.findAllById(docIds)
-                .stream()
-                .collect(Collectors.toMap(CrawledDocument::getId, Function.identity()));
-
-        List<RankedSearchHitResponse> hits = new ArrayList<>(rankedResults.size());
-        for (RankedSearchResult result : rankedResults) {
-            CrawledDocument doc = docMap.get(result.docId());
-
-            String url = doc != null ? doc.getUrl() : "urn:doc:" + result.docId();
-            String title = (doc != null && doc.getTitle() != null && !doc.getTitle().isBlank())
-                    ? doc.getTitle()
-                    : url;
-            String domain = doc != null ? doc.getDomain() : "";
-
-            String cleanText = doc != null ? doc.getCleanText() : null;
-            String snippet;
-            String highlightedSnippet;
-
-            if (cleanText != null && !cleanText.isBlank()) {
-                Set<String> docTerms = new HashSet<>(highlightTerms);
-                docTerms.addAll(result.matchedTerms());
-
-                HighlightedSnippet hs = snippetGeneratorService != null
-                        ? snippetGeneratorService.generateSnippet(cleanText, docTerms)
-                        : null;
-                if (hs != null) {
-                    snippet = hs.rawSnippet();
-                    highlightedSnippet = hs.highlightedHtml();
-                } else {
-                    snippet = createSnippet(cleanText);
-                    highlightedSnippet = org.springframework.web.util.HtmlUtils.htmlEscape(snippet);
-                }
-            } else {
-                snippet = "";
-                highlightedSnippet = "";
-            }
-
-            Map<String, TermExplanation> explanation = explain
-                    ? buildExplanation(result.docId(), result.matchedTerms(), result.termScores())
-                    : null;
-
-            hits.add(new RankedSearchHitResponse(
-                    result.docId(),
-                    url,
-                    title,
-                    domain,
-                    snippet,
-                    highlightedSnippet,
-                    round4(result.score()),
-                    result.rank(),
-                    result.matchedTerms(),
-                    explanation
-            ));
-        }
-
-        return new RankedSearchResponse(
-                query,
-                "lexical",
-                didYouMean,
-                Math.max(totalHits, hits.size()),
-                hits.size(),
-                durationMs,
-                hits
-        );
-    }
-
-    private Set<String> extractHighlightTerms(String query, String didYouMean) {
-        Set<String> terms = new HashSet<>();
-        collectWordTokens(query, terms);
-        if (didYouMean != null) {
-            collectWordTokens(didYouMean, terms);
-        }
-        if (synonymExpansionService != null && !query.contains("\"")) {
-            ExpandedQuery expanded = synonymExpansionService.expandQuery(query);
-            if (expanded != null) {
-                terms.addAll(expanded.getUniqueTermStrings());
-            }
-        }
-        return terms;
-    }
-
-    private void collectWordTokens(String text, Set<String> target) {
-        if (text == null || text.isBlank()) {
-            return;
-        }
-        Matcher matcher = Pattern.compile("[\\p{L}\\p{N}]+").matcher(text);
-        while (matcher.find()) {
-            String word = matcher.group().toLowerCase(Locale.ROOT);
-            if (!isBooleanKeyword(word)) {
-                target.add(word);
-            }
-        }
-    }
-
-    private boolean isBooleanKeyword(String word) {
-        return "and".equalsIgnoreCase(word) || "or".equalsIgnoreCase(word) || "not".equalsIgnoreCase(word);
-    }
-
-    private Map<String, TermExplanation> buildExplanation(long docId,
-                                                          List<String> matchedTerms,
-                                                          Map<String, Double> termScores) {
-        Map<String, TermExplanation> explanationMap = new LinkedHashMap<>();
-        int docLength = invertedIndex.getDocLength(docId);
-        double avgdl = invertedIndex.getAverageDocumentLength();
-        long totalDocs = invertedIndex.getTotalDocuments();
-
-        for (String term : matchedTerms) {
-            Optional<PostingsList> postingsOpt = invertedIndex.getPostings(term);
-            int rawTf = 0;
-            long df = 0;
-            if (postingsOpt.isPresent()) {
-                PostingsList pl = postingsOpt.get();
-                df = pl.size();
-                Optional<Posting> postingOpt = pl.getPostingForDocument(docId);
-                rawTf = postingOpt.map(Posting::termFrequency).orElse(0);
-            }
-
-            double idf = idfCalculator.calculateIdf(df, totalDocs);
-            double saturation = termScorer.calculateSaturation(rawTf, docLength, avgdl);
-            double score = termScores.getOrDefault(term, saturation * idf);
-
-            explanationMap.put(term, new TermExplanation(
-                    rawTf,
-                    round4(idf),
-                    round4(saturation),
-                    round4(score)
-            ));
-        }
-
-        // Include any phrase bonuses in the explanation map
-        for (Map.Entry<String, Double> entry : termScores.entrySet()) {
-            if (entry.getKey().startsWith("PHRASE:")) {
-                explanationMap.put(entry.getKey(), new TermExplanation(
-                        1,
-                        0.0,
-                        0.0,
-                        round4(entry.getValue())
-                ));
-            }
-        }
-
-        return explanationMap;
-    }
-
-    private String createSnippet(String text) {
-        if (text == null || text.isBlank()) {
-            return "";
-        }
-        String clean = text.replaceAll("\\s+", " ").trim();
-        return clean.length() > 200 ? clean.substring(0, 200) + "..." : clean;
-    }
-
-    private double round4(double value) {
-        return Math.round(value * 10000.0) / 10000.0;
     }
 }
