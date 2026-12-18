@@ -40,6 +40,7 @@ export default function SearchHeader({ query, onSearch }) {
           </div>
 
           <nav className={styles.navLinks} aria-label="Quick Links">
+            <Link to="/admin" className={styles.navLink}>Admin</Link>
             <a
               href="https://vaibhavbutul-work.github.io/SearchForge/"
               target="_blank"

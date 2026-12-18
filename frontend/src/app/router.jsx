@@ -4,6 +4,7 @@ import App from './App';
 import HomePage from '../pages/HomePage';
 import SearchPage from '../pages/SearchPage';
 import NotFoundPage from '../pages/NotFoundPage';
+import AdminPage from '../pages/AdminPage';
 
 export const router = createBrowserRouter([
   {
@@ -17,6 +18,10 @@ export const router = createBrowserRouter([
       {
         path: 'search',
         element: <SearchPage />,
+      },
+      {
+        path: 'admin',
+        element: <AdminPage />,
       },
       {
         path: '*',

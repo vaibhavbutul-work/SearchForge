@@ -54,6 +54,15 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        // CORS preflight (OPTIONS + Access-Control-Request-Method) never carries credentials and never reaches a
+        // handler: Spring's CORS processing answers it. Rejecting it would block every browser client from admin APIs.
+        if (org.springframework.web.cors.CorsUtils.isPreFlightRequest(request)) {
+            request.setAttribute(ATTR_ROLE, ROLE_SEARCH);
+            request.setAttribute(ATTR_AUTHENTICATED, false);
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         String path = request.getRequestURI();
 
         // 2. Determine if the requested URI requires administrative authorization

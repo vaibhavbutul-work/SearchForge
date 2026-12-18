@@ -18,6 +18,7 @@ export default function Navbar({ showBrand = true }) {
         </div>
 
         <div className={styles.navLinks}>
+          <Link to="/admin" className={styles.navLink}>Admin</Link>
           <a
             href="https://vaibhavbutul-work.github.io/SearchForge/"
             target="_blank"

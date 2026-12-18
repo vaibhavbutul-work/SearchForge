@@ -589,6 +589,17 @@ Hybrid search merges BM25 and semantic results. Instead of assuming the textbook
 
 The default is now **convex combination, α = 0.6**: `0.6 · minmax(semantic) + 0.4 · minmax(BM25)`. On held-out queries it lifts NDCG@10 from 0.898 to 0.910 over RRF k=60. Switch back with `SEARCH_FUSION_METHOD=rrf`. Full method, grid and caveats: [docs/evaluation/FUSION_TUNING.md](docs/evaluation/FUSION_TUNING.md).
 
+## 🛠️ Admin Console (`/admin`)
+
+Open **Admin** in the top bar to run the engine without curl:
+
+- **Crawler**: paste seed URLs (one per line, or leave empty for the configured defaults), then Start, Stop or Reset. Progress (pages crawled, failed, queue size, elapsed time) updates live every 2 s.
+- **Index**: document, term and posting counts, plus a one-click **Rebuild index**.
+- **What people click**: the most-clicked queries from the click-feedback model.
+- **Crawled pages**: newest first, paginated.
+
+Admin actions need the admin API key (`SEARCHFORGE_ADMIN_API_KEY`; the dev profile ships a local test key in `application-dev.yml`). The key stays in the tab's `sessionStorage` and is sent only as the `X-API-KEY` header to admin endpoints. CORS preflight requests pass the key filter unauthenticated, so browser clients can reach admin APIs; the actual request still needs the key.
+
 ## 🔍 "Why this result?"
 
 Every result has a **Why this result?** button. It explains the ranking in plain English first, then shows the signals behind it:

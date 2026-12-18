@@ -71,6 +71,34 @@ class ApiKeyAuthenticationFilterTest {
     }
 
     @Test
+    @DisplayName("CORS preflight to an admin endpoint passes through unauthenticated (browser admin UI works)")
+    void doFilter_corsPreflight_passesWithoutGrantingAdmin() throws ServletException, IOException {
+        MockHttpServletRequest request = new MockHttpServletRequest("OPTIONS", "/api/v1/crawler/status");
+        request.addHeader("Origin", "http://localhost:5173");
+        request.addHeader("Access-Control-Request-Method", "GET");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain filterChain = new MockFilterChain();
+
+        filter.doFilter(request, response, filterChain);
+
+        assertNotNull(filterChain.getRequest(), "Preflight must reach Spring's CORS handling");
+        assertEquals(false, request.getAttribute(ApiKeyAuthenticationFilter.ATTR_AUTHENTICATED));
+    }
+
+    @Test
+    @DisplayName("Plain OPTIONS without preflight headers to an admin endpoint still needs a key")
+    void doFilter_plainOptions_stillRequiresKey() throws ServletException, IOException {
+        MockHttpServletRequest request = new MockHttpServletRequest("OPTIONS", "/api/v1/crawler/start");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain filterChain = new MockFilterChain();
+
+        filter.doFilter(request, response, filterChain);
+
+        assertEquals(401, response.getStatus());
+        assertNull(filterChain.getRequest());
+    }
+
+    @Test
     @DisplayName("Admin endpoint with missing API key returns 401 Unauthorized")
     void doFilter_missingKey_shouldReturn401() throws ServletException, IOException {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/crawler/start");
