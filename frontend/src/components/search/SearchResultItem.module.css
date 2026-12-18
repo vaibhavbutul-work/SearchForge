@@ -206,3 +206,27 @@
   padding: 1px 6px;
   color: #9A3412;
 }
+
+.selected {
+  position: relative;
+}
+
+.selected::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 2px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--color-accent);
+}
+
+/* Dark theme */
+:global(:root[data-theme='dark']) .snippet { color: var(--color-text-secondary); }
+:global(:root[data-theme='dark']) .bm25Badge { background-color: #1E2633; border-color: #3A4558; color: #C5D0E0; }
+:global(:root[data-theme='dark']) .semanticBadge { background-color: #2A1F3A; border-color: #5B3F86; color: #D8B4FE; }
+:global(:root[data-theme='dark']) .rerankBadge { background-color: #11291F; border-color: #2F6B52; color: #8EE3C0; }
+:global(:root[data-theme='dark']) .moveUp { color: #6EE7B7; }
+:global(:root[data-theme='dark']) .moveDown { color: #FCA5A5; }
+:global(:root[data-theme='dark']) .clickBadge { background-color: #33220F; border-color: #8A5A24; color: #FDBA74; }

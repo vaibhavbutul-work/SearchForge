@@ -589,6 +589,14 @@ Hybrid search merges BM25 and semantic results. Instead of assuming the textbook
 
 The default is now **convex combination, α = 0.6**: `0.6 · minmax(semantic) + 0.4 · minmax(BM25)`. On held-out queries it lifts NDCG@10 from 0.898 to 0.910 over RRF k=60. Switch back with `SEARCH_FUSION_METHOD=rrf`. Full method, grid and caveats: [docs/evaluation/FUSION_TUNING.md](docs/evaluation/FUSION_TUNING.md).
 
+## ⌨️ Everyday UX
+
+- **Search-as-you-type**: suggestions complete the word you are typing, using real words counted from crawled pages ("engines", not the index stem "engin"). Recent searches that match appear first. Use ↑/↓ and Enter to pick one. The suggestion list rebuilds itself after a crawl changes the index.
+- **Better "Did you mean"**: inflected words and stop words are no longer "corrected" (no more *search engin* or *low dog*). Real typos are matched through their stem and suggested as the closest real word (*engnes* → *engines*).
+- **Dark mode**: follows your OS by default; the ☾/☀ button in the top bar overrides it and is remembered. It is applied before first paint, so there is no flash.
+- **Shareable links**: every setting (query, mode, filters, result count, rerank) lives in the URL. **Copy link** puts the exact results page on your clipboard.
+- **Keyboard**: `/` focus search, `j`/`k` or ↓/↑ move between results, `Enter`/`o` open, `e` explain ("Why this result?"), `?` show all shortcuts.
+
 ## 🛠️ Admin Console (`/admin`)
 
 Open **Admin** in the top bar to run the engine without curl:

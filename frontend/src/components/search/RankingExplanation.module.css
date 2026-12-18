@@ -309,3 +309,11 @@
   font-weight: 600;
   color: var(--color-text-secondary, #374151);
 }
+
+/* Dark theme */
+:global(:root[data-theme='dark']) .consensusBanner { background-color: var(--color-bg-subtle); border-color: var(--color-border); }
+:global(:root[data-theme='dark']) .consensusTextSuccess { color: #81C995; }
+:global(:root[data-theme='dark']) .consensusTextLexical { color: var(--color-text-primary); }
+:global(:root[data-theme='dark']) .consensusTextSemantic { color: #D8B4FE; }
+:global(:root[data-theme='dark']) .scoreTable td { border-bottom-color: var(--color-border); }
+:global(:root[data-theme='dark']) .phraseBadge { background-color: #3A2E12; color: #FCD34D; }

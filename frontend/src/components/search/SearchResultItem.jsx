@@ -9,6 +9,7 @@ export default function SearchResultItem({
   mode = 'hybrid',
   query = '',
   fusion = null,
+  isSelected = false,
   onExplain,
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -67,7 +68,11 @@ export default function SearchResultItem({
   };
 
   return (
-    <article className={styles.resultItem} aria-label={`Result ${rank}: ${title}`}>
+    <article
+      className={`${styles.resultItem} ${isSelected ? styles.selected : ''}`}
+      aria-label={`Result ${rank}: ${title}`}
+      data-result=""
+    >
       <div className={styles.urlBreadcrumb}>
         <span className={styles.faviconPlaceholder} aria-hidden="true">&#9679;</span>
         <span className={styles.domainText}>{displayDomain}</span>
@@ -89,6 +94,7 @@ export default function SearchResultItem({
           target="_blank"
           rel="noopener noreferrer"
           className={styles.titleLink}
+          data-result-link=""
           onClick={() => searchService.recordClick(query, effectiveId, rank)}
           onAuxClick={(e) => { if (e.button === 1) searchService.recordClick(query, effectiveId, rank); }}
         >
@@ -163,6 +169,7 @@ export default function SearchResultItem({
           type="button"
           className={styles.explainButton}
           onClick={handleToggleExplain}
+          data-result-explain=""
           aria-expanded={isExpanded}
           aria-controls={`explain-panel-${effectiveId}`}
           title="See why this result was ranked here"

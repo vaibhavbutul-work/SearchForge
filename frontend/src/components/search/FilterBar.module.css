@@ -80,3 +80,5 @@
   text-decoration: underline;
   padding: 0;
 }
+
+:global(:root[data-theme='dark']) .chipSelected { color: #0B1220; }

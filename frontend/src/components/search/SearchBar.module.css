@@ -258,3 +258,20 @@
     width: 100%;
   }
 }
+
+ul.historyDropdown {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) 0;
+}
+
+.activeRow {
+  background-color: var(--color-accent-subtle);
+}
+
+/* Hide the browser's own clear button; the component renders its own */
+.input::-webkit-search-cancel-button,
+.input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}

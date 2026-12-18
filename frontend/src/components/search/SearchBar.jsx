@@ -1,6 +1,8 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { useGlobalShortcuts } from '../../hooks/useGlobalShortcuts';
 import { useSearchHistory } from '../../hooks/useSearchHistory';
+import searchService from '../../services/search/searchService';
+import { mergeSuggestions } from '../../utils/resultNavigation';
 import styles from './SearchBar.module.css';
 
 export default function SearchBar({
@@ -17,6 +19,33 @@ export default function SearchBar({
   const inputRef = useRef(null);
   const [isFocused, setIsFocused] = useState(false);
   const { history, addSearch, removeSearch, clearHistory } = useSearchHistory();
+  const [serverSuggestions, setServerSuggestions] = useState([]);
+  const [activeIndex, setActiveIndex] = useState(-1);
+
+  // Search-as-you-type: complete the word being typed from the index vocabulary (debounced)
+  useEffect(() => {
+    const text = value || '';
+    const lastWord = text.endsWith(' ') ? '' : (text.split(/\s+/).pop() || '');
+    if (!isFocused || lastWord.length < 2) {
+      setServerSuggestions([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const found = await searchService.getAutocomplete(lastWord, 6);
+      if (cancelled) return;
+      const head = text.slice(0, text.length - lastWord.length);
+      setServerSuggestions(found.map((s) => `${head}${s.term ?? s}`));
+    }, 150);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [value, isFocused]);
+
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [value]);
 
   // Connect global keyboard shortcuts: '/' to focus search input, 'Escape' to blur/close
   useGlobalShortcuts({
@@ -78,7 +107,24 @@ export default function SearchBar({
     }
   };
 
-  const shouldShowHistory = isFocused && history && history.length > 0;
+  const typed = (value || '').trim();
+  const suggestionItems = typed ? mergeSuggestions(value, history, serverSuggestions, 8) : [];
+  const shouldShowSuggestions = isFocused && suggestionItems.length > 0;
+  const shouldShowHistory = isFocused && !typed && history && history.length > 0;
+
+  const handleKeyDown = (e) => {
+    if (!shouldShowSuggestions) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((i) => (i + 1) % suggestionItems.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((i) => (i <= 0 ? suggestionItems.length - 1 : i - 1));
+    } else if (e.key === 'Enter' && activeIndex >= 0) {
+      e.preventDefault();
+      handleSelectHistoryItem(suggestionItems[activeIndex].value);
+    }
+  };
 
   return (
     <div
@@ -100,8 +146,14 @@ export default function SearchBar({
           value={value}
           onChange={(e) => onChange && onChange(e.target.value)}
           onFocus={() => setIsFocused(true)}
+          onKeyDown={handleKeyDown}
           placeholder={placeholder}
           aria-label="Search query"
+          role="combobox"
+          aria-expanded={shouldShowSuggestions}
+          aria-controls="search-suggestions"
+          aria-autocomplete="list"
+          aria-activedescendant={activeIndex >= 0 ? `search-suggestion-${activeIndex}` : undefined}
           autoComplete="off"
           spellCheck="false"
         />
@@ -130,6 +182,31 @@ export default function SearchBar({
           Search
         </button>
       </form>
+
+      {/* Search-as-you-type suggestions */}
+      {shouldShowSuggestions && (
+        <ul id="search-suggestions" className={styles.historyDropdown} role="listbox" aria-label="Search suggestions">
+          {suggestionItems.map((item, i) => (
+            <li
+              key={item.value}
+              id={`search-suggestion-${i}`}
+              role="option"
+              aria-selected={i === activeIndex}
+              className={`${styles.historyRow} ${i === activeIndex ? styles.activeRow : ''}`}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                handleSelectHistoryItem(item.value);
+              }}
+              onMouseEnter={() => setActiveIndex(i)}
+            >
+              <span className={styles.historyQueryBtn}>
+                <span className={styles.historyIcon} aria-hidden="true">{item.source === 'history' ? '↺' : '⌕'}</span>
+                <span>{item.value}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {/* Recent Search History Dropdown */}
       {shouldShowHistory && (

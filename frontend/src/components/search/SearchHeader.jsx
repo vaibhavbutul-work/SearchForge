@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import SearchBar from './SearchBar';
 import AboutModal from '../layout/AboutModal';
+import ThemeToggle from '../common/ThemeToggle';
 import styles from './SearchHeader.module.css';
 
 export default function SearchHeader({ query, onSearch }) {
@@ -57,6 +58,7 @@ export default function SearchHeader({ query, onSearch }) {
             >
               About
             </button>
+            <ThemeToggle className={styles.navLink} />
           </nav>
         </div>
       </header>

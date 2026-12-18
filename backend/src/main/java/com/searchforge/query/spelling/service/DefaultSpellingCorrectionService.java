@@ -32,6 +32,17 @@ public class DefaultSpellingCorrectionService implements SpellingCorrectionServi
 
     private final InvertedIndex invertedIndex;
     private final int maxEditDistance;
+    private final com.searchforge.indexer.stemmer.PorterStemmer stemmer = new com.searchforge.indexer.stemmer.PorterStemmer();
+    private final com.searchforge.indexer.token.StopWordFilter stopWords = new com.searchforge.indexer.token.StopWordFilter();
+    private com.searchforge.query.autocomplete.service.AutocompleteService surfaceForms;
+
+    /**
+     * Optional: turns a stemmed index term ("engin") back into the real word people type ("engines").
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSurfaceForms(com.searchforge.query.autocomplete.service.AutocompleteService surfaceForms) {
+        this.surfaceForms = surfaceForms;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public DefaultSpellingCorrectionService(InvertedIndex invertedIndex,
@@ -68,11 +79,11 @@ public class DefaultSpellingCorrectionService implements SpellingCorrectionServi
             String originalWord = matcher.group();
             String normalizedWord = originalWord.toLowerCase(Locale.ROOT);
 
-            // Rule: Do not modify terms that already exist in the indexed vocabulary
-            if (vocabulary.containsKey(normalizedWord)) {
+            // Rule: Do not modify known words: indexed as-is or by their stem ("engines" -> "engin"), or stop words
+            if (isKnown(normalizedWord, vocabulary)) {
                 suggestedQuery.append(originalWord);
             } else {
-                Optional<SpellingCorrection> correctionOpt = findBestCorrection(normalizedWord, vocabulary);
+                Optional<SpellingCorrection> correctionOpt = findCorrection(normalizedWord, vocabulary);
                 if (correctionOpt.isPresent()) {
                     SpellingCorrection correction = correctionOpt.get();
                     corrections.add(new SpellingCorrection(originalWord, correction.suggestion(), correction.editDistance()));
@@ -105,16 +116,66 @@ public class DefaultSpellingCorrectionService implements SpellingCorrectionServi
 
         String normalized = term.trim().toLowerCase(Locale.ROOT);
         Map<String, TermMetadata> vocabulary = invertedIndex.getDictionaryMetadata();
-        if (vocabulary == null || vocabulary.isEmpty() || vocabulary.containsKey(normalized)) {
+        if (vocabulary == null || vocabulary.isEmpty() || isKnown(normalized, vocabulary)) {
             return Optional.empty();
         }
 
-        return findBestCorrection(normalized, vocabulary);
+        return findCorrection(normalized, vocabulary);
     }
 
     @Override
     public int getMaxEditDistance() {
         return maxEditDistance;
+    }
+
+    private boolean isKnown(String word, Map<String, TermMetadata> vocabulary) {
+        return vocabulary.containsKey(word)
+                || stopWords.isStopWord(word)
+                || vocabulary.containsKey(stemmer.stem(word));
+    }
+
+    /**
+     * Matches the word and its stem against the (stemmed) vocabulary, keeps the stronger candidate,
+     * and reports it as a readable word rather than an index stem.
+     */
+    private Optional<SpellingCorrection> findCorrection(String word, Map<String, TermMetadata> vocabulary) {
+        Optional<SpellingCorrection> best = findBestCorrection(word, vocabulary);
+        String stem = stemmer.stem(word);
+        if (!stem.equals(word)) {
+            Optional<SpellingCorrection> byStem = findBestCorrection(stem, vocabulary);
+            if (byStem.isPresent() && (best.isEmpty() || score(byStem.get(), vocabulary) > score(best.get(), vocabulary))) {
+                best = byStem;
+            }
+        }
+        return best.map(c -> new SpellingCorrection(word, toSurfaceForm(c.suggestion(), word), c.editDistance()));
+    }
+
+    private double score(SpellingCorrection c, Map<String, TermMetadata> vocabulary) {
+        TermMetadata meta = vocabulary.get(c.suggestion());
+        return meta == null ? 0 : computeNoisyChannelScore(c.editDistance(), meta.totalTermFrequency(), meta.documentFrequency());
+    }
+
+    /** Among real words that share the stem, picks the one closest to what was typed ("engnes" -> "engines"). */
+    private String toSurfaceForm(String term, String typed) {
+        if (surfaceForms == null) {
+            return term;
+        }
+        String best = term;
+        int bestDistance = Integer.MAX_VALUE;
+        try {
+            for (var s : surfaceForms.suggest(term, 10)) {
+                if (s.term().equals(term) || stemmer.stem(s.term()).equals(term)) {
+                    int d = DamerauLevenshteinDistance.calculate(typed, s.term());
+                    if (d < bestDistance) {
+                        bestDistance = d;
+                        best = s.term();
+                    }
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to the index term
+        }
+        return best;
     }
 
     /**

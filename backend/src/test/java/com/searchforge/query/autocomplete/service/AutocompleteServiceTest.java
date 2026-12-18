@@ -77,4 +77,40 @@ class AutocompleteServiceTest {
         assertThat(autocompleteService.suggest("data", 0)).isEmpty();
         assertThat(autocompleteService.suggest("data", -1)).isEmpty();
     }
+
+    @Test
+    @DisplayName("Suggests real words from crawled pages, not stems, and keeps matching full words")
+    void suggestsSurfaceWordsFromDocuments() {
+        com.searchforge.crawler.repository.CrawledDocumentRepository repo =
+                mock(com.searchforge.crawler.repository.CrawledDocumentRepository.class);
+        com.searchforge.crawler.model.CrawledDocument doc = mock(com.searchforge.crawler.model.CrawledDocument.class);
+        given(doc.getTitle()).willReturn("Search Engines");
+        given(doc.getContent()).willReturn("How search engines rank pages. An engine ranks 2024 results.");
+        given(repo.findAll(any(org.springframework.data.domain.Pageable.class)))
+                .willReturn(new org.springframework.data.domain.PageImpl<>(List.of(doc)))
+                .willReturn(org.springframework.data.domain.Page.empty());
+        autocompleteService.setDocumentRepository(repo);
+
+        autocompleteService.syncWithIndex();
+
+        List<String> eng = autocompleteService.suggest("Eng", 5).stream().map(AutocompleteSuggestion::term).toList();
+        assertThat(eng).containsExactly("engines", "engine");
+        assertThat(autocompleteService.suggest("engines", 5)).extracting(AutocompleteSuggestion::term).containsExactly("engines");
+        assertThat(autocompleteService.suggest("202", 5)).isEmpty();
+        verify(invertedIndex, never()).getDictionaryMetadata();
+    }
+
+    @Test
+    @DisplayName("Rebuilds the trie when the index vocabulary has changed (e.g. after a crawl)")
+    void resyncsWhenVocabularyChanges() {
+        given(invertedIndex.getVocabularySize()).willReturn(1, 1, 2, 2);
+        given(invertedIndex.getDictionaryMetadata())
+                .willReturn(Map.of("database", new TermMetadata("database", 5, 25)))
+                .willReturn(Map.of("database", new TermMetadata("database", 5, 25),
+                        "dataset", new TermMetadata("dataset", 3, 9)));
+
+        assertThat(autocompleteService.suggest("data", 5)).hasSize(1);
+        org.springframework.test.util.ReflectionTestUtils.setField(autocompleteService, "lastSyncMillis", 0L);
+        assertThat(autocompleteService.suggest("data", 5)).hasSize(2);
+    }
 }

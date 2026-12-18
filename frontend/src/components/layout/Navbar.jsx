@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import AboutModal from './AboutModal';
+import ThemeToggle from '../common/ThemeToggle';
 import styles from './Navbar.module.css';
 
 export default function Navbar({ showBrand = true }) {
@@ -35,6 +36,7 @@ export default function Navbar({ showBrand = true }) {
           >
             About
           </button>
+          <ThemeToggle className={styles.navLink} />
         </div>
       </nav>
 

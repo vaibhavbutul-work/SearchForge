@@ -12,6 +12,8 @@ import AnswerPanel from '../components/search/AnswerPanel';
 import FilterBar from '../components/search/FilterBar';
 import searchService from '../services/search/searchService';
 import { useSearchHistory } from '../hooks/useSearchHistory';
+import { useResultNavigation } from '../hooks/useResultNavigation';
+import ShortcutsDialog from '../components/common/ShortcutsDialog';
 import styles from './SearchPage.module.css';
 
 export default function SearchPage() {
@@ -46,6 +48,8 @@ export default function SearchPage() {
     results: [],
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [error, setError] = useState(null);
 
   // Updates URL parameters preserving shareable state across refreshes
@@ -171,6 +175,24 @@ export default function SearchPage() {
     updateUrlParams(query, mode, filter, newLimit);
   };
 
+  const openShortcuts = useCallback(() => setShortcutsOpen(true), []);
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
+  const selectedIndex = useResultNavigation(searchData.results.length, {
+    onHelp: openShortcuts,
+    resetKey: searchParams.toString(),
+  });
+
+  // Every search setting lives in the URL, so the current address is a shareable link
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 1800);
+    } catch {
+      window.prompt('Copy this link:', window.location.href);
+    }
+  };
+
   const handleDidYouMeanClick = (suggestedQuery) => {
     updateUrlParams(suggestedQuery, mode, filter, limit);
   };
@@ -193,6 +215,16 @@ export default function SearchPage() {
               didYouMean={searchData.didYouMean}
               onDidYouMeanClick={handleDidYouMeanClick}
             />
+          )}
+          {query.trim() !== '' && !isLoading && !error && (
+            <div className={styles.shareTools}>
+              <button type="button" className={styles.toolButton} onClick={handleCopyLink} title="Copy a link to these exact results">
+                {linkCopied ? 'Link copied ✓' : 'Copy link'}
+              </button>
+              <button type="button" className={styles.toolButton} onClick={openShortcuts} title="Keyboard shortcuts (?)">
+                ⌨ Shortcuts
+              </button>
+            </div>
           )}
 
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
@@ -279,6 +311,7 @@ export default function SearchPage() {
                 mode={mode}
                 query={query}
                 fusion={searchData.fusion}
+                selectedIndex={selectedIndex}
               />
               </>
             )}
@@ -297,6 +330,7 @@ export default function SearchPage() {
           </div>
         )}
       </main>
+      <ShortcutsDialog isOpen={shortcutsOpen} onClose={closeShortcuts} />
     </div>
   );
 }

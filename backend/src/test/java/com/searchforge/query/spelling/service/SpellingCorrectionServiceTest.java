@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -163,5 +164,45 @@ class SpellingCorrectionServiceTest {
 
         QuerySuggestionResponse emptyRes = spellingService.suggest("   ");
         assertThat(emptyRes.hasCorrection()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Inflected words and stop words are not 'corrected' to stems (no 'search engin', no 'low dog')")
+    void doesNotCorrectInflectionsOrStopWords() {
+        Map<String, TermMetadata> vocabulary = Map.of(
+                "search", new TermMetadata("search", 30, 20),
+                "engin", new TermMetadata("engin", 10, 7),
+                "rank", new TermMetadata("rank", 12, 9),
+                "page", new TermMetadata("page", 8, 6),
+                "low", new TermMetadata("low", 3, 2),
+                "dog", new TermMetadata("dog", 5, 3)
+        );
+        given(invertedIndex.getDictionaryMetadata()).willReturn(vocabulary);
+
+        QuerySuggestionResponse response = spellingService.suggest("how do search engines rank pages");
+
+        assertThat(response.hasCorrection()).isFalse();
+        assertThat(response.suggestedQuery()).isEqualTo("how do search engines rank pages");
+    }
+
+    @Test
+    @DisplayName("A real typo is matched through its stem and suggested as a readable word")
+    void correctsTypoToSurfaceWord() {
+        Map<String, TermMetadata> vocabulary = Map.of(
+                "engin", new TermMetadata("engin", 10, 7),
+                "search", new TermMetadata("search", 30, 20)
+        );
+        given(invertedIndex.getDictionaryMetadata()).willReturn(vocabulary);
+        com.searchforge.query.autocomplete.service.AutocompleteService surface =
+                org.mockito.Mockito.mock(com.searchforge.query.autocomplete.service.AutocompleteService.class);
+        given(surface.suggest("engin", 10)).willReturn(List.of(
+                new com.searchforge.query.autocomplete.model.AutocompleteSuggestion("engineering", 9, 5, 9.0),
+                new com.searchforge.query.autocomplete.model.AutocompleteSuggestion("engines", 5, 4, 3.5)));
+        spellingService.setSurfaceForms(surface);
+
+        QuerySuggestionResponse response = spellingService.suggest("search engnes");
+
+        assertThat(response.hasCorrection()).isTrue();
+        assertThat(response.suggestedQuery()).isEqualTo("search engines");
     }
 }

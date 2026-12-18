@@ -108,3 +108,7 @@ input {
     scroll-behavior: auto !important;
   }
 }
+
+/* Dark theme */
+:root[data-theme='dark'] ::-webkit-scrollbar-thumb { background-color: #3A3D44; }
+:root[data-theme='dark'] ::-webkit-scrollbar-thumb:hover { background-color: #4A4E56; }

@@ -211,3 +211,10 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* Dark theme */
+:global(:root[data-theme='dark']) .error { background: #3B2322; color: #F28B82; }
+:global(:root[data-theme='dark']) .success { background: #11291F; color: #81C995; }
+:global(:root[data-theme='dark']) .badge { background: #2E3138; color: #C5CAD1; }
+:global(:root[data-theme='dark']) .primary { background: var(--color-accent); border-color: var(--color-accent); color: #0B1220; }
+:global(:root[data-theme='dark']) .secondary { color: var(--color-accent); border-color: var(--color-accent); }

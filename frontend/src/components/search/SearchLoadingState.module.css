@@ -54,3 +54,8 @@
     background: #E8E8E6;
   }
 }
+
+:global(:root[data-theme='dark']) .skeletonLine {
+  background: linear-gradient(90deg, #23262B 25%, #2C2F35 37%, #23262B 63%);
+  background-size: 400% 100%;
+}

@@ -130,3 +130,31 @@
   font-size: 13px;
   color: var(--color-text-secondary, #6b7280);
 }
+
+.shareTools {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.toolButton {
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.toolButton:hover {
+  border-color: var(--color-border-hover);
+  color: var(--color-text-primary);
+}
+
+/* Dark theme */
+:global(:root[data-theme='dark']) .fallbackBanner { background-color: #2E2410; border-color: #7A5B12; color: #FCD34D; }
+:global(:root[data-theme='dark']) .fallbackContent p { color: #FDE68A; }
+:global(:root[data-theme='dark']) .previewToolbar { background-color: #2A2210; border-color: #6B5214; color: #FCD34D; }
+:global(:root[data-theme='dark']) .previewBtn { background-color: var(--color-surface); border-color: #6B5214; color: #FCD34D; }
+:global(:root[data-theme='dark']) .previewBtn:hover { background-color: #3A2E12; }
