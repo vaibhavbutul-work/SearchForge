@@ -142,3 +142,12 @@ search.feedback:
   max-boost: 1.0
   lookback-days: 90
   dedupe-window-minutes: 60
+
+# Hybrid fusion. Defaults chosen by grid search on 36 tuning queries and checked on 12 held-out queries
+# (FusionTuningExperiment, docs/evaluation/FUSION_TUNING.md).
+search.fusion:
+  method: ${SEARCH_FUSION_METHOD:convex}   # convex | rrf
+  alpha: ${SEARCH_FUSION_ALPHA:0.6}         # convex: semantic weight (BM25 gets 1 - alpha)
+  rrf-constant: 60                          # rrf only
+  bm25-weight: 1.0
+  semantic-weight: 1.0

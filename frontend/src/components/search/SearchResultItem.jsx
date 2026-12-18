@@ -133,8 +133,8 @@ export default function SearchResultItem({
 
         {/* Multi-Modal Hybrid Badges */}
         {rrfScore != null && (
-          <span className={styles.rrfBadge} title="Reciprocal Rank Fusion Combined Score">
-            RRF: {typeof rrfScore === 'number' ? rrfScore.toFixed(4) : rrfScore}
+          <span className={styles.rrfBadge} title="Hybrid fusion score combining BM25 and semantic relevance">
+            Fused: {typeof rrfScore === 'number' ? rrfScore.toFixed(4) : rrfScore}
           </span>
         )}
 

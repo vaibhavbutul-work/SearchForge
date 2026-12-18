@@ -167,6 +167,15 @@ public class HybridRelevanceEvaluator {
         );
     }
 
+    /**
+     * A hybrid pipeline over the same indexed corpus with a different fusion function, for tuning experiments.
+     */
+    public com.searchforge.search.hybrid.HybridSearchService hybridWith(
+            com.searchforge.search.fusion.RankFusionEngine fusionEngine, Map<String, Double> sourceWeights) {
+        return new DefaultHybridSearchService(rankedRetrievalEngine, embeddingModel, vectorSimilarityEngine,
+                fusionEngine, null, sourceWeights, 2, 50);
+    }
+
     /** The fully indexed hybrid pipeline over the evaluation corpus, for experiments such as reranking. */
     public com.searchforge.search.hybrid.HybridSearchService getHybridSearchService() {
         return hybridSearchService;

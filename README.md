@@ -583,6 +583,12 @@ Semantic search no longer has to scan every vector. `HnswIndex` implements Malko
 
 ---
 
+## ⚖️ Tuned Hybrid Fusion
+
+Hybrid search merges BM25 and semantic results. Instead of assuming the textbook RRF k=60, SearchForge grid-searched 63 fusion configurations, 42 rank-based RRF variants and 21 score-based convex combinations, on 36 tuning queries. It then checked the winner once on 12 held-out queries.
+
+The default is now **convex combination, α = 0.6**: `0.6 · minmax(semantic) + 0.4 · minmax(BM25)`. On held-out queries it lifts NDCG@10 from 0.898 to 0.910 over RRF k=60. Switch back with `SEARCH_FUSION_METHOD=rrf`. Full method, grid and caveats: [docs/evaluation/FUSION_TUNING.md](docs/evaluation/FUSION_TUNING.md).
+
 ## 🎯 Cross-Encoder Reranking (two-stage ranking)
 
 Add `rerank=true` to any lexical, semantic or hybrid search (or tick **Rerank** in the UI). The first stage recalls candidates cheaply; a second stage rescores the top 20 with the `cross-encoder/ms-marco-MiniLM-L-6-v2` model running locally on ONNX Runtime, then reorders them.
