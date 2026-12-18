@@ -1,0 +1,53 @@
+# ==============================================================================
+# SearchForge one-container demo: web UI + API + seeded data + local AI models.
+#   docker build -f Dockerfile.demo -t searchforge-demo .
+#   docker run -p 8080:8080 searchforge-demo      ->  http://localhost:8080
+# Works on free Docker hosts (e.g. Hugging Face Spaces). Everything here is free and runs on CPU.
+# ==============================================================================
+
+# --- 1. Build the web UI (served by the backend, so API calls are same-origin) ---
+FROM node:20-alpine AS ui
+WORKDIR /ui
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/index.html frontend/vite.config.js ./
+COPY frontend/public public
+COPY frontend/src src
+ENV VITE_API_BASE_URL=""
+RUN npm run build
+
+# --- 2. Build the backend with the UI bundled as static resources ---
+FROM eclipse-temurin:21-jdk-jammy AS api
+WORKDIR /build
+COPY backend/mvnw backend/pom.xml ./
+COPY backend/.mvn .mvn
+RUN chmod +x mvnw && (./mvnw dependency:go-offline --batch-mode --no-transfer-progress || ./mvnw dependency:go-offline --batch-mode --no-transfer-progress)
+COPY backend/src src
+COPY --from=ui /ui/dist src/main/resources/static
+RUN ./mvnw package -DskipTests --batch-mode --no-transfer-progress
+
+# --- 3. Runtime ---
+FROM eclipse-temurin:21-jre-jammy
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 1001 searchforge \
+    && useradd --uid 1001 --gid searchforge --shell /bin/false --create-home searchforge
+WORKDIR /app
+
+# Free, open models from Hugging Face: sentence embeddings + cross-encoder reranker (~180 MB total)
+ARG MODEL_URL=https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/onnx/model.onnx
+ARG RERANK_MODEL_URL=https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2/resolve/main/onnx/model.onnx
+RUN mkdir -p /app/models \
+    && curl -fSL --retry 3 -o /app/models/all-MiniLM-L6-v2.onnx "$MODEL_URL" \
+    && curl -fSL --retry 3 -o /app/models/ms-marco-MiniLM-L-6-v2.onnx "$RERANK_MODEL_URL" \
+    && chown -R searchforge:searchforge /app
+
+COPY --from=api --chown=searchforge:searchforge /build/target/*.jar /app/searchforge.jar
+USER searchforge:searchforge
+
+ENV SPRING_PROFILES_ACTIVE="dev,demo" \
+    SEARCHFORGE_MODEL_PATH="/app/models/all-MiniLM-L6-v2.onnx" \
+    JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+EXPOSE 8080
+HEALTHCHECK --interval=20s --timeout=5s --start-period=90s --retries=5 \
+  CMD curl -fsS "http://localhost:${PORT:-8080}/actuator/health/liveness" || exit 1
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/searchforge.jar"]

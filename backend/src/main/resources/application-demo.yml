@@ -1,0 +1,11 @@
+# Demo profile: use together with "dev" (SPRING_PROFILES_ACTIVE=dev,demo).
+# Seeded in-memory data, the built web UI served by the backend itself, and safe defaults for a public demo.
+server:
+  # Free hosts pass the port in PORT (Render, Koyeb) or expect a fixed one (Hugging Face Spaces: app_port)
+  port: ${PORT:${SERVER_PORT:8080}}
+
+searchforge:
+  security:
+    # No admin key by default: crawling and index rebuilds stay locked on a public demo.
+    # Set SEARCHFORGE_ADMIN_API_KEY (as a host secret) to unlock /admin.
+    admin-api-key: ${SEARCHFORGE_ADMIN_API_KEY:}

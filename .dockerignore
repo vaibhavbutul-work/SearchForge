@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/target
+**/dist
+**/*.onnx
+**/*.log
+.env
+.env.*
+docs-site
+monitoring

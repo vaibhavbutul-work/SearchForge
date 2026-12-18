@@ -1,0 +1,39 @@
+# ==============================================================================
+# One-command demo (no accounts, no keys, nothing paid):
+#   docker compose -f docker-compose.demo.yml up --build        ->  http://localhost:8080
+# With free local AI answers (downloads a ~2 GB open model once):
+#   docker compose -f docker-compose.demo.yml --profile ai up --build
+# ==============================================================================
+services:
+  searchforge:
+    build:
+      context: .
+      dockerfile: Dockerfile.demo
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: dev,demo
+      # Local-only demo key so /admin works out of the box; set your own to change it
+      SEARCHFORGE_ADMIN_API_KEY: ${SEARCHFORGE_ADMIN_API_KEY:-sf-dev-admin-key-2026}
+      # Used only when the "ai" profile is running; otherwise answers fall back to extractive quotes
+      OLLAMA_BASE_URL: http://ollama:11434
+      SEARCHFORGE_OLLAMA_MODEL: ${SEARCHFORGE_OLLAMA_MODEL:-llama3.2:3b}
+
+  ollama:
+    profiles: ["ai"]
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_models:/root/.ollama
+
+  ollama-pull:
+    profiles: ["ai"]
+    image: ollama/ollama:latest
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["sh", "-c", "sleep 3 && ollama pull ${SEARCHFORGE_OLLAMA_MODEL:-llama3.2:3b}"]
+    restart: "no"
+
+volumes:
+  ollama_models:

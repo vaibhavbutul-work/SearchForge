@@ -875,6 +875,15 @@ SearchForge includes **719 hermetic automated tests (706 Backend + 13 Frontend)*
 
 ## 🚀 Quickstart Guide
 
+### Fastest: one command
+
+```bash
+./scripts/demo.sh            # macOS / Linux / Git Bash   (add --ai for free local AI answers)
+.\scripts\demo.ps1           # Windows PowerShell          (add -AI)
+```
+
+With Docker this builds a single container (web UI, API, seeded pages, ONNX models) and serves it at http://localhost:8080. Without Docker it starts the backend and the Vite dev server instead. The same `Dockerfile.demo` runs as a free public demo on Hugging Face Spaces: see [docs/DEPLOY_FREE.md](docs/DEPLOY_FREE.md). Nothing in the stack needs a paid service.
+
 ### 1. Prerequisites
 - **Java 21 LTS** (Eclipse Temurin 21 recommended)
 - **Node.js 18+** (for React frontend)
@@ -891,7 +900,7 @@ Semantic and hybrid modes use the real `all-MiniLM-L6-v2` transformer when its O
 The script fetches two models (~90 MB each) into `~/.cache/searchforge/`: the `all-MiniLM-L6-v2` embedding model and the `ms-marco-MiniLM-L-6-v2` cross-encoder used for reranking. Production Docker images bake both in at build time.
 
 ### Option A: Zero-Docker In-Memory Quickstart (Recommended for fast exploration)
-SearchForge includes an in-memory H2 development profile with 24 multi-domain encyclopedia documents auto-seeded on startup.
+SearchForge includes an in-memory H2 development profile with 50 multi-domain documents auto-seeded on startup.
 
 ```bash
 cd backend
