@@ -184,7 +184,7 @@ Host: localhost:8080
 
 ---
 
-## 3. Filtered Relevance Search (Mode B)
+## 5. Filtered Relevance Search (Mode B)
 
 Executes free-text BM25 search restricted strictly to candidate documents satisfying a separate Boolean filter.
 
@@ -195,3 +195,31 @@ Executes free-text BM25 search restricted strictly to candidate documents satisf
   * `filter` (string, required): Hard Boolean filter expression (e.g. `NOT legacy`).
   * `limit` (int, optional, default: 10): Maximum number of top ranked results to return.
   * `explain` (boolean, optional, default: false): Returns score breakdown.
+
+---
+
+## 6. Hybrid Search Parameters, Answers and Feedback
+
+`GET /api/v1/search` also accepts:
+
+| Parameter | Default | Meaning |
+| :--- | :--- | :--- |
+| `mode` | `lexical` | `lexical` (BM25), `semantic` (ONNX embeddings) or `hybrid` (tuned convex fusion of both) |
+| `rerank` | `false` | Re-score the top 20 with the `ms-marco-MiniLM-L-6-v2` cross-encoder. The response `reranker` field names the model or says why it was skipped |
+| `explain` | `false` | Per hit: BM25 term breakdown and `fusionContributions` (`{"bm25": .., "semantic": ..}`). Hybrid responses also carry `fusion`, e.g. `convex(alpha=0.60)` |
+| `domain` | — | One or more sites (`domain=a.org&domain=b.com` or comma-separated) |
+| `maxAgeDays` | — | Only pages crawled in the last N days |
+| `facets` | `false` | Adds `facets.domain` and `facets.age` counts computed over the top 200 candidates |
+
+Extra per-hit fields in hybrid mode: `bm25Score`, `semanticScore`, `bm25Rank`, `semanticRank`, `rrfScore` (the fused score), `rerankScore` with `firstStageRank`, and `clickBoost`.
+
+### Cited answers
+
+`GET /api/v1/search/answer?q={query}&mode=hybrid&sources=5[&domain=..][&maxAgeDays=..]`
+
+Returns `answer` with `[n]` markers pointing into `sources`, plus `provider` (`ollama` or `extractive`) and `model`. Both providers are free. Ollama is used automatically when it runs at `OLLAMA_BASE_URL`.
+
+### Click feedback
+
+- `POST /api/v1/feedback/click` with `{"query": "...", "docId": 12, "position": 3}` returns `202 Accepted`, `404` for an unknown document, or `400` for invalid input.
+- `GET /api/v1/feedback/stats` returns total clicks, queries with clicks, and the most-clicked queries.

@@ -1,4 +1,6 @@
-# SearchForge: REST API Documentation (Phase 1)
+# SearchForge: REST API Documentation (Phase 1: health and crawler)
+
+> This page documents the Phase 1 health and crawler endpoints. For the complete, current endpoint list (search, answers, feedback, index, lifecycle), see the REST API Reference in the [README](../README.md#-rest-api-reference) and [docs/api/](api/).
 
 This document provides the technical contract, request formats, response schemas, and error handling for all REST and actuator endpoints available in Phase 1.
 

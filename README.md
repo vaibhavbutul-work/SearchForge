@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/searchforge-hero-banner.svg?v=719" alt="SearchForge Hero Banner" width="100%">
+  <img src="docs/assets/searchforge-hero-banner.svg?v=839" alt="SearchForge Hero Banner" width="100%">
 </p>
 
 <p align="center">
@@ -7,7 +7,7 @@
   <a href="https://spring.io/projects/spring-boot"><img src="https://img.shields.io/badge/Spring_Boot-4.1.2-6DB33F?style=for-the-badge&logo=spring&logoColor=white" alt="Spring Boot"></a>
   <a href="https://www.postgresql.org/"><img src="https://img.shields.io/badge/PostgreSQL-16_Alpine-316192?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL"></a>
   <a href="https://openjdk.org/projects/loom/"><img src="https://img.shields.io/badge/Concurrency-Project_Loom_Virtual_Threads-4B0082?style=for-the-badge" alt="Project Loom"></a>
-  <a href="https://github.com/vaibhavbutul-work/SearchForge/actions"><img src="https://img.shields.io/badge/Tests-719%20Passing%20(100%25)-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white" alt="719 Tests Passing"></a>
+  <a href="https://github.com/vaibhavbutul-work/SearchForge/actions"><img src="https://img.shields.io/badge/Tests-839%20Passing%20(100%25)-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white" alt="839 Tests Passing"></a>
   <a href="#-search-quality-evaluation--relevance-engineering-phase-12"><img src="https://img.shields.io/badge/Evaluation-NDCG@10%200.945%20%7C%20MRR%200.979-00E5FF?style=for-the-badge" alt="Evaluation Metrics"></a>
 </p>
 
@@ -37,7 +37,7 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/metrics-badge-summary.svg?v=719" alt="SearchForge Production Metrics Dashboard" width="100%">
+  <img src="docs/assets/metrics-badge-summary.svg?v=839" alt="SearchForge Production Metrics Dashboard" width="100%">
 </p>
 
 ---
@@ -688,12 +688,14 @@ curl "http://localhost:8080/api/v1/search/answer?q=what+is+machine+learning"
 ### 1. Relevance & Hybrid Search Engine (`/api/v1/search`)
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/v1/search?q={query}&mode={hybrid\|semantic\|lexical}&limit=10&explain={bool}&rerank={bool}` | Multi-modal search: Hybrid RRF (default), Dense Semantic (ONNX), or Lexical (BM25); `rerank=true` adds cross-encoder reranking |
+| `GET` | `/api/v1/search?q={query}&mode={hybrid\|semantic\|lexical}&limit=10&explain={bool}&rerank={bool}` | Multi-modal search: Hybrid (tuned convex fusion), Dense Semantic (ONNX), or Lexical (BM25). The web UI defaults to hybrid; the bare API defaults to lexical; `rerank=true` adds cross-encoder reranking |
 | `GET` | `/api/v1/search?q=...&domain={a.com,b.org}&maxAgeDays={n}&facets=true` | Filter by site and crawl recency; `facets=true` adds facet counts |
+| `GET` | `/api/v1/search?...&explain=true` | Adds BM25 term breakdowns and per-source `fusionContributions` per hit, plus the response-level `fusion` function |
+| `GET` | `/api/v1/search/answer?q={query}&mode=hybrid&sources=5&domain=&maxAgeDays=` | Cited answer from the top results: local Ollama when running, otherwise extractive (both free) |
 | `POST` | `/api/v1/feedback/click` | Record a result click `{query, docId, position}` for click-feedback learning (202 Accepted) |
 | `GET` | `/api/v1/feedback/stats` | Click-feedback totals and most-clicked queries |
 | `GET` | `/api/v1/search/semantic?q={query}&limit=10` | Direct dense semantic search endpoint returning cosine similarity scores |
-| `GET` | `/api/v1/search/autocomplete?prefix={prefix}&limit=5` | Real-time prefix autocomplete suggestions ranked by popularity |
+| `GET` | `/api/v1/search/autocomplete?prefix={prefix}&limit=5` | Prefix completions: real words from crawled pages, ranked by frequency |
 | `GET` | `/api/v1/search/suggest?q={query}` | Damerau-Levenshtein spelling error detection and `didYouMean` suggestions |
 | `GET` | `/api/v1/search/ranked-boolean?q={boolQuery}&limit=10` | Ranked Boolean search evaluating AST logic with highlighted snippets |
 | `GET` | `/api/v1/search/filtered?q={query}&filter={filter}` | Filtered ranked search restricted to Boolean filter |
@@ -753,17 +755,19 @@ curl "http://localhost:8080/api/v1/search/answer?q=what+is+machine+learning"
 
 ---
 
-## 🧪 Automated Testing Audit (719 Tests: 706 Backend + 13 Frontend)
+## 🧪 Automated Testing Audit (839 Tests: 810 Backend + 29 Frontend)
 
 ```
 [INFO] Results:
-[INFO] Tests run: 706, Failures: 0, Errors: 0, Skipped: 0
-[INFO] BUILD SUCCESS (Total time: ~1m 16s)
+[INFO] Tests run: 810, Failures: 0, Errors: 0, Skipped: 1
+[INFO] BUILD SUCCESS
 
-ℹ tests 13, pass 13, fail 0 (Total time: ~79ms)
+ℹ tests 29, pass 29, fail 0
 ```
 
-SearchForge includes **719 hermetic automated tests (706 Backend + 13 Frontend)** across all subsystems:
+SearchForge includes **839 automated tests (810 Backend + 29 Frontend)** across all subsystems. One backend test is skipped unless its optional model is present. The full backend suite takes about 20 minutes, mostly in the ONNX evaluation and concurrency suites.
+
+- **Search features added since Phase 12 (104 backend + 16 frontend tests):** ONNX embeddings by default, cited answers, HNSW index (`HnswIndexTest`), cross-encoder reranking (`RerankingServiceTest`, `RerankEvaluationTest`), click feedback (`ClickModelTest`, `ClickFeedbackServiceTest`, `ClickFeedbackIntegrationTest`), local Ollama answers (`OllamaAnswerGeneratorTest`, `AnswerServiceTest`), tuned fusion (`FusionTuningExperimentTest`, `ConvexCombinationFusionEngineTest`), facets (`FacetServiceTest`, `FacetIntegrationTest`), autocomplete and spelling fixes, CORS preflight, Flyway-only schema, SPA routing, and frontend tests for explanations, admin, typeahead, keyboard navigation and theme.
 - **Phase 12 Search Quality Evaluation & Relevance Engineering (54 tests):**
   - `SearchForgeEvaluationDatasetTest`: 6 tests verifying the 120-document corpus, 48 benchmark queries across 8 archetypes, $[0, 3]$ graded relevance scale, and split partition isolation (`DEV`, `TUNING`, `EVAL`).
   - `InformationRetrievalMetricsTest`: 27 tests validating mathematical implementations of Precision@K, Recall@K, $F_1@K$, Mean Reciprocal Rank (MRR), Mean Average Precision (MAP), DCG@K, IDCG@K, and NDCG@K with zero-division protection and candidate deduplication.

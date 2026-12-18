@@ -6,6 +6,37 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [2.0.0] - Search quality, explainability and a free one-command demo (2026-12-18)
+
+### Added
+- **Real semantic search by default:** ONNX `all-MiniLM-L6-v2` embeddings are picked up automatically when the model file is present (`model-type: auto`).
+- **Cited answers (RAG):** `/api/v1/search/answer` answers from the top results with `[n]` citations. It uses local Ollama when running and falls back to extractive quotes. Both are free; paid providers are never chosen automatically.
+- **HNSW index from scratch** for approximate nearest-neighbour search.
+- **Two-stage ranking:** optional cross-encoder reranker (`ms-marco-MiniLM-L-6-v2`, `rerank=true`). Hybrid NDCG@5 0.930 → 0.935, MRR 0.979 → 1.000.
+- **Learning from clicks** with position-bias correction (inverse propensity weighting) and time decay.
+- **Tuned hybrid fusion:** grid search over 63 configurations. Convex combination α=0.6 is the new default (held-out NDCG@10 0.898 → 0.910 vs RRF k=60).
+- **Site and recency filters** with multi-select facet counts.
+- **"Why this result?"** in plain language, built from the engine's real per-source fusion contributions.
+- **Admin console** (`/admin`): crawl control with live progress, crawled pages, index rebuild, most-clicked queries.
+- **Everyday UX:** search-as-you-type, dark mode, Copy link, keyboard navigation and a shortcut sheet.
+- **One-command demo** (`scripts/demo.sh`, `scripts/demo.ps1`) and `Dockerfile.demo` for free hosting (see `docs/DEPLOY_FREE.md`).
+
+### Changed
+- Flyway owns the schema in every profile; Hibernate only validates (`ddl-auto=validate`).
+- `SearchController` split into controller, `HybridResultPipeline` and `SearchResponseAssembler`.
+- Answers respect the active site and recency filters.
+
+### Fixed
+- Trusted-proxy handling of `X-Forwarded-For` and bounded (LRU) rate-limit buckets.
+- CORS preflight requests to admin endpoints were rejected with 401, which blocked every browser client.
+- "Did you mean" corrected inflected words and stop words into stems and neighbours ("search engin", "low dog").
+- Autocomplete suggested index stems ("engin") and was never refreshed after a crawl.
+
+### Tests
+- 839 automated tests: 810 backend (1 skipped without its optional model) and 29 frontend.
+
+---
+
 ## [1.8.0] - Phase 12: Search Quality Evaluation & Relevance Engineering (2026-11-24)
 
 ### Added
