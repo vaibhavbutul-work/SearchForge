@@ -44,9 +44,10 @@ RUN mkdir -p /app/models \
 COPY --from=api --chown=searchforge:searchforge /build/target/*.jar /app/searchforge.jar
 USER searchforge:searchforge
 
+# Heap is capped at 60% because the two ONNX models use native memory outside the Java heap
 ENV SPRING_PROFILES_ACTIVE="dev,demo" \
     SEARCHFORGE_MODEL_PATH="/app/models/all-MiniLM-L6-v2.onnx" \
-    JAVA_OPTS="-XX:MaxRAMPercentage=75.0 -XX:+UseG1GC"
+    JAVA_OPTS="-XX:MaxRAMPercentage=60.0 -XX:+UseG1GC"
 EXPOSE 8080
 HEALTHCHECK --interval=20s --timeout=5s --start-period=90s --retries=5 \
   CMD curl -fsS "http://localhost:${PORT:-8080}/actuator/health/liveness" || exit 1
